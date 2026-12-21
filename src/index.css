@@ -1,0 +1,244 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-gradient: linear-gradient(135deg, #fff0ce 0%, #ffc3a0 40%, #ffafbd 80%, #ffc3a0 100%);
+  --ink-primary: #4a0040;
+  --ink-secondary: #6a0050;
+  --ink-muted: #7a2669;
+  --accent-primary: #ff00ff;
+  --accent-soft: #ff66ff;
+  --accent-secondary: #b366ff;
+  --surface-panel: rgba(255, 255, 255, 0.34);
+  --surface-cell: rgba(255, 255, 255, 0.16);
+  --surface-cell-hover: rgba(255, 255, 255, 0.44);
+  --surface-slot: rgba(255, 255, 255, 0.24);
+  --surface-control: rgba(255, 255, 255, 0.56);
+  --border-cell: rgba(255, 0, 255, 0.48);
+  --border-panel: rgba(255, 100, 255, 0.48);
+  --border-subtle: rgba(179, 102, 255, 0.35);
+  --glow-title: 0 0 3px #fff, 0 0 8px #ff66ff, 0 0 15px #ff00ff;
+  --glow-subtitle: 0 0 4px #ff66ff, 0 0 8px #fff;
+  --glow-cell-inset: inset 0 0 12px rgba(255, 0, 255, 0.12);
+  --glow-cell-hover: inset 0 0 20px rgba(255, 0, 255, 0.42), 0 0 10px rgba(255, 0, 255, 0.25);
+  --glow-btn: 0 0 8px rgba(255, 0, 255, 0.35), inset 0 0 8px rgba(255, 0, 255, 0.16);
+  --glow-btn-hover: 0 0 15px #ff00ff, inset 0 0 10px #ff00ff;
+  --glow-panel: 0 0 30px rgba(255, 100, 150, 0.24);
+  --scrollbar-thumb: rgba(255, 0, 255, 0.35);
+}
+
+.dark {
+  --bg-gradient: linear-gradient(135deg, #090a0f 0%, #151a2f 40%, #203a43 80%, #000000 100%);
+  --ink-primary: #e0f7fa;
+  --ink-secondary: #b2ebf2;
+  --ink-muted: #80cbc4;
+  --accent-primary: #00e5ff;
+  --accent-soft: #00b0ff;
+  --accent-secondary: #80d8ff;
+  --surface-panel: rgba(10, 15, 30, 0.56);
+  --surface-cell: rgba(8, 14, 28, 0.38);
+  --surface-cell-hover: rgba(0, 35, 55, 0.68);
+  --surface-slot: rgba(0, 229, 255, 0.08);
+  --surface-control: rgba(0, 0, 0, 0.52);
+  --border-cell: rgba(0, 229, 255, 0.48);
+  --border-panel: rgba(0, 229, 255, 0.45);
+  --border-subtle: rgba(128, 216, 255, 0.3);
+  --glow-title: 0 0 3px #fff, 0 0 8px #00e5ff, 0 0 15px #00b0ff;
+  --glow-subtitle: 0 0 4px #00e5ff, 0 0 8px rgba(255, 255, 255, 0.65);
+  --glow-cell-inset: inset 0 0 12px rgba(0, 229, 255, 0.12);
+  --glow-cell-hover: inset 0 0 20px rgba(0, 229, 255, 0.44), 0 0 10px rgba(0, 229, 255, 0.25);
+  --glow-btn: 0 0 8px rgba(0, 229, 255, 0.35), inset 0 0 8px rgba(0, 229, 255, 0.16);
+  --glow-btn-hover: 0 0 15px #00e5ff, inset 0 0 10px #00e5ff;
+  --glow-panel: 0 0 30px rgba(0, 176, 255, 0.24);
+  --scrollbar-thumb: rgba(0, 229, 255, 0.38);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: 'Hachi Maru Pop', cursive;
+    background: var(--bg-gradient);
+    background-attachment: fixed;
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Subtle glittery background overlay matching original Lily's Life atmosphere */
+.glitter-bg {
+  background-image: url("data:image/svg+xml;utf8,<svg width='150' height='150' xmlns='http://www.w3.org/2000/svg'><circle cx='20' cy='30' r='1.5' fill='rgba(255,100,255,0.55)'/><circle cx='90' cy='80' r='1' fill='rgba(200,100,255,0.65)'/><circle cx='50' cy='120' r='2' fill='rgba(255,255,255,0.75)'/><circle cx='130' cy='20' r='1' fill='rgba(255,150,255,0.75)'/></svg>");
+}
+
+.dark .glitter-bg {
+  background-image: url("data:image/svg+xml;utf8,<svg width='150' height='150' xmlns='http://www.w3.org/2000/svg'><circle cx='20' cy='30' r='1.5' fill='rgba(0,229,255,0.5)'/><circle cx='90' cy='80' r='1' fill='rgba(128,216,255,0.55)'/><circle cx='50' cy='120' r='1.8' fill='rgba(255,255,255,0.6)'/><circle cx='130' cy='20' r='1' fill='rgba(0,176,255,0.6)'/></svg>");
+}
+
+/* Floating portrait motion with reduced-motion respect */
+@keyframes lily-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+.animate-lily-float {
+  animation: lily-float 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-lily-float {
+    animation: none;
+  }
+}
+
+/* Gel-pen typography & interactive surface utilities */
+.gel-title {
+  color: var(--ink-primary);
+  text-shadow: var(--glow-title);
+  text-wrap: balance;
+}
+
+.gel-subtitle {
+  color: var(--ink-secondary);
+  text-shadow: var(--glow-subtitle);
+}
+
+.gel-panel {
+  background: var(--surface-panel);
+  border: 2px solid var(--border-panel);
+  box-shadow: var(--glow-panel);
+  backdrop-filter: blur(10px);
+}
+
+.gel-btn {
+  background: var(--surface-control);
+  color: var(--ink-secondary);
+  border: 2px solid var(--accent-primary);
+  box-shadow: var(--glow-btn);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.gel-btn:hover {
+  background: var(--accent-soft);
+  color: #ffffff;
+  box-shadow: var(--glow-btn-hover);
+  transform: scale(1.03);
+}
+
+.dark .gel-btn:hover {
+  background: var(--accent-primary);
+  color: #06131c;
+}
+
+.gel-btn:active {
+  transform: scale(0.98);
+}
+
+.gel-btn:focus-visible,
+.gel-cell-interactive:focus-visible,
+.gel-control:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+.gel-btn-secondary {
+  background: var(--surface-control);
+  color: var(--ink-primary);
+  border: 2px solid var(--accent-secondary);
+  box-shadow: 0 0 8px rgba(179, 102, 255, 0.32), inset 0 0 8px rgba(179, 102, 255, 0.16);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.gel-btn-secondary:hover {
+  background: var(--accent-secondary);
+  color: #ffffff;
+  box-shadow: 0 0 15px var(--accent-secondary);
+  transform: scale(1.03);
+}
+
+.dark .gel-btn-secondary:hover {
+  color: #06131c;
+}
+
+.gel-control {
+  background: var(--surface-control);
+  border: 2px solid var(--accent-primary);
+  color: var(--ink-primary);
+}
+
+/* Self-contained game cell isolation */
+.game-cell {
+  container-type: size;
+  background: var(--surface-cell);
+  border: 1px solid var(--border-cell);
+  box-shadow: var(--glow-cell-inset);
+  color: var(--ink-primary);
+}
+
+.gel-cell-interactive {
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gel-cell-interactive:hover {
+  background: var(--surface-cell-hover);
+  box-shadow: var(--glow-cell-hover);
+}
+
+/* Diagonal split clip-paths for Cells 18 and 19 */
+.clip-diag-top-left {
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.clip-diag-bottom-right {
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+/* Contained thin scrollbar for scrollable cell slots */
+.cell-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.cell-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.cell-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cell-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+/* Container-aware compact typography for tight cells */
+@container (max-height: 46px) {
+  .cell-hide-tight {
+    display: none;
+  }
+}
+
+@container (max-width: 72px) {
+  .cell-hide-narrow {
+    display: none;
+  }
+}
