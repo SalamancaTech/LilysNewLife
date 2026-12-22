@@ -5,6 +5,7 @@ import type {
   RelationalScoreKey,
   RelationalScores,
 } from '../types/game';
+import { assetUrl } from '../utils/assetUrl';
 
 export const NPC_GROUPS: ReadonlyArray<{ id: NpcGroupId; label: string }> = [
   { id: 'anchors', label: 'Anchors / Core' },
@@ -654,7 +655,7 @@ export function getGroupLabel(groupId: NpcGroupId): string {
 }
 
 export function getNpcAssetPaths(npcId: string) {
-  const base = `/assets/characters/${npcId}`;
+  const base = assetUrl(`assets/characters/${npcId}`);
   return {
     baseDir: base,
     profileDir: `${base}/profile`,

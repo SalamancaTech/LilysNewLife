@@ -7,8 +7,10 @@ import type {
   StatusBarState,
 } from '../types/game';
 
-export const LILY_PORTRAIT_SRC = '/assets/images01/Lily-fullbody-pose-001.png';
-export const CLOCK_ASSET_BASE = '/assets/clock/';
+import { assetUrl } from '../utils/assetUrl';
+
+export const LILY_PORTRAIT_SRC = assetUrl('assets/images01/Lily-fullbody-pose-001.png');
+export const CLOCK_ASSET_BASE = assetUrl('assets/clock/');
 
 export const DEFAULT_SETTINGS: GameSettings = {
   fontFamily: "'Hachi Maru Pop', cursive",

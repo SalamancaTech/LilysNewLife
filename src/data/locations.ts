@@ -1,6 +1,7 @@
 import type { ActiveLocationState, GameLocation, SubLocation } from '../types/game';
+import { assetUrl } from '../utils/assetUrl';
 
-export const LOCATION_ASSET_BASE = '/assets/locations';
+export const LOCATION_ASSET_BASE = assetUrl('assets/locations');
 
 export function toLocationSlug(index: number, label: string): string {
   const num = String(index).padStart(2, '0');
@@ -281,7 +282,7 @@ export function getSubLocationById(
   );
 }
 
-export const MAP_IMAGE_PATH = '/assets/images01/new-map-buttons.png';
+export const MAP_IMAGE_PATH = assetUrl('assets/images01/new-map-buttons.png');
 export const MAP_IMAGE_WIDTH = 1109;
 export const MAP_IMAGE_HEIGHT = 709;
 
