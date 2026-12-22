@@ -2,32 +2,51 @@ import { useState } from 'react';
 import {
   BookOpen,
   Image,
-  LayoutList,
   Menu,
-  Shirt,
   SlidersHorizontal,
   Sparkles,
   UserRound,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { GAME_CELLS } from '../data/gameConfig';
 import { getLocationById, getSubLocationById } from '../data/locations';
-import type { ActiveLocationState, GameModalId, StatusBarState } from '../types/game';
+import { INITIAL_NPCS, RELATIONAL_SCORE_META } from '../data/npcs';
+import {
+  formatSignedTemp,
+  getFormattedWeatherModifiers,
+  getWeatherEventById,
+  getWeatherTempShift,
+} from '../data/weather';
+import type {
+  ActiveLocationState,
+  ActiveWeatherState,
+  FinanceState,
+  GameModalId,
+  RelationalScores,
+  StatusBarState,
+} from '../types/game';
 import { ClockCell } from './cells/ClockCell';
 import { DiagonalSplitCell } from './cells/DiagonalSplitCell';
 import { GameCell } from './cells/GameCell';
 import { StatusCell } from './cells/StatusCell';
+import { WeatherIcon } from './WeatherModalView';
 
 interface GameGridProps {
   day: number;
   stageIndex: number;
   statusBars: Record<number, StatusBarState>;
   activeLocation: ActiveLocationState;
+  weather: ActiveWeatherState;
+  isLocationIndoor: boolean;
   sceneImageUrl: string | null;
+  finances: FinanceState;
+  npcScores: Record<string, RelationalScores>;
   devMode: boolean;
   onAdvanceTime: () => void;
   onAdjustStatus: (cellId: number, delta: number) => void;
   onOpenModal: (modal: GameModalId) => void;
+  onInspectNpc: (npcId: string) => void;
 }
 
 const STAT_CELL_IDS = [2, 3, 4, 5, 6, 7, 8] as const;
@@ -37,11 +56,16 @@ export function GameGrid({
   stageIndex,
   statusBars,
   activeLocation,
+  weather,
+  isLocationIndoor,
   sceneImageUrl,
+  finances,
+  npcScores,
   devMode,
   onAdvanceTime,
   onAdjustStatus,
   onOpenModal,
+  onInspectNpc,
 }: GameGridProps) {
   const [failedSceneUrl, setFailedSceneUrl] = useState<string | null>(null);
   const currentLocation = getLocationById(activeLocation.locationId);
@@ -50,6 +74,13 @@ export function GameGrid({
     activeLocation.subLocationId
   );
   const showSceneImage = Boolean(sceneImageUrl && failedSceneUrl !== sceneImageUrl);
+  const weatherDef = getWeatherEventById(weather.eventId);
+  const currentTempShift = getWeatherTempShift(isLocationIndoor, weather);
+  const weatherModifiers = getFormattedWeatherModifiers(weather);
+
+  const npcsAtCurrentLocation = INITIAL_NPCS.filter((npc) =>
+    npc.locationIds.includes(activeLocation.locationId)
+  );
 
   return (
     <main
@@ -126,15 +157,37 @@ export function GameGrid({
             onClick={() => onOpenModal('pause')}
           />
 
-          {/* Cell 10: Interactive Clothing Button */}
-          <GameCell
-            cell={GAME_CELLS[10]}
-            className="col-start-3 row-start-4 row-span-2"
-            icon={<Shirt className="h-4 w-4" aria-hidden="true" />}
-            onClick={() => onOpenModal('clothing')}
-          />
+          {/* Cell 10: Interactive Finances Button with Live Balance */}
+          <button
+            type="button"
+            onClick={() => onOpenModal('finances')}
+            data-cell-id={10}
+            data-cell-slot="action"
+            aria-label={`Cell 10: Finances, current balance $${finances.balance.toLocaleString()}`}
+            title={`Finances · $${finances.balance.toLocaleString()} (Click to open ledger)`}
+            className="game-cell gel-cell-interactive col-start-3 row-start-4 row-span-2 relative flex h-full w-full min-h-0 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden px-1.5 py-1 text-center"
+          >
+            <span
+              data-cell-layer="header"
+              className="absolute top-1 left-1.5 text-[11px] font-bold tabular-nums leading-none opacity-75"
+            >
+              10
+            </span>
+            <div
+              data-cell-layer="info"
+              className="relative z-10 flex max-w-full flex-col items-center justify-center gap-0.5"
+            >
+              <Wallet className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
+              <span className="max-w-full truncate text-xs font-bold tabular-nums leading-tight sm:text-[13px]">
+                ${finances.balance.toLocaleString()}
+              </span>
+              <span className="max-w-full truncate text-[10px] leading-none opacity-75 cell-hide-tight">
+                Finances
+              </span>
+            </div>
+          </button>
 
-          {/* Cell 11: Interactive Characters Button */}
+          {/* Cell 11: Interactive Characters Roster Button */}
           <GameCell
             cell={GAME_CELLS[11]}
             className="col-start-3 row-start-6 row-span-2"
@@ -191,19 +244,63 @@ export function GameGrid({
                   </div>
                 </div>
               )}
-              <p className="shrink-0 truncate text-xs text-[var(--ink-muted)]">
-                Location {currentLocation.id}.{currentSubLocation.number} · Scene assets ready
-              </p>
+              <div className="flex shrink-0 items-center justify-between gap-2">
+                <p className="min-w-0 truncate text-xs text-[var(--ink-muted)]">
+                  Location {currentLocation.id}.{currentSubLocation.number}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onOpenModal('weather')}
+                  title={`Day ${weather.day} Weather: ${weatherDef.name} (${formatSignedTemp(currentTempShift)}, Mood: ${weatherDef.moodName})`}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-slot)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
+                >
+                  <WeatherIcon kind={weatherDef.icon} className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate max-w-[140px] sm:max-w-none">{weatherDef.name}</span>
+                  <span className="tabular-nums opacity-75">
+                    {formatSignedTemp(currentTempShift)}
+                  </span>
+                </button>
+              </div>
             </div>
           </GameCell>
         </div>
 
-        {/* Middle Mid (35% height): Cell 14 — Story & Dialogue */}
+        {/* Middle Mid (35% height): Cell 14 — Story & Dialogue + Morning Weather Bulletin */}
         <div className="min-h-0 min-w-0">
           <GameCell
             cell={GAME_CELLS[14]}
             icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
-          />
+          >
+            <div className="flex flex-col gap-2">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
+                    <WeatherIcon kind={weatherDef.icon} className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Day {weather.day} Morning — {weatherDef.name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal('weather')}
+                    className="cursor-pointer text-[11px] font-semibold text-[var(--ink-secondary)] hover:underline"
+                  >
+                    Forecast
+                  </button>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  {weatherDef.moodSummary}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[var(--ink-muted)]">
+                  <span>Mood: {weatherDef.moodName}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    {weatherModifiers.map((m) => m.formatted).join(', ')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </GameCell>
         </div>
 
         {/* Middle Bottom (20% height): Cells 15, 16, 17 */}
@@ -241,12 +338,110 @@ export function GameGrid({
           />
         </div>
 
-        {/* Right Bottom (75% height): Cell 21 — Side Context */}
+        {/* Right Bottom (75% height): Cell 21 — Live People Nearby & Roster Preview */}
         <div className="min-h-0 min-w-0">
-          <GameCell
-            cell={GAME_CELLS[21]}
-            icon={<LayoutList className="h-6 w-6" aria-hidden="true" />}
-          />
+          <GameCell cell={GAME_CELLS[21]}>
+            <div className="flex flex-col gap-3">
+              {npcsAtCurrentLocation.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <div className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                    At {currentLocation.name} ({npcsAtCurrentLocation.length})
+                  </div>
+                  {npcsAtCurrentLocation.map((npc) => {
+                    const scores = npcScores[npc.id] ?? npc.scores;
+                    return (
+                      <button
+                        key={npc.id}
+                        type="button"
+                        onClick={() => onInspectNpc(npc.id)}
+                        className="gel-cell-interactive flex w-full cursor-pointer flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-2.5 text-left"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-bold sm:text-sm">
+                            {npc.name}
+                          </span>
+                          <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-secondary)]">
+                            Inspect
+                          </span>
+                        </div>
+                        <p className="truncate text-[11px] text-[var(--ink-muted)]">
+                          {npc.role}
+                        </p>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {RELATIONAL_SCORE_META.map((metric) => {
+                            const val = scores[metric.key];
+                            return (
+                              <div key={metric.key} className="flex flex-col gap-0.5">
+                                <div className="flex items-center justify-between text-[10px] leading-none">
+                                  <span className="truncate opacity-80">{metric.label}</span>
+                                  <span className="font-bold tabular-nums">{val}</span>
+                                </div>
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-control)]">
+                                  <div
+                                    className={`h-full w-full rounded-full bg-gradient-to-r ${metric.gradient}`}
+                                    style={{ transform: `translateX(${val - 100}%)` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3 text-center">
+                  <p className="text-xs font-semibold text-[var(--ink-secondary)]">
+                    No characters at {currentLocation.name}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                    Travel via Map (18) or inspect known contacts below.
+                  </p>
+                </div>
+              )}
+
+              {/* Quick Contacts Summary */}
+              <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-muted)]">
+                  <span>Known Contacts ({INITIAL_NPCS.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal('characters')}
+                    className="cursor-pointer text-[var(--ink-secondary)] hover:underline"
+                  >
+                    Open Roster
+                  </button>
+                </div>
+
+                {INITIAL_NPCS.map((npc) => {
+                  const scores = npcScores[npc.id] ?? npc.scores;
+                  const locationLabel =
+                    npc.homeLocationId !== null
+                      ? getLocationById(npc.homeLocationId).name
+                      : npc.subgroup;
+                  return (
+                    <button
+                      key={npc.id}
+                      type="button"
+                      onClick={() => onInspectNpc(npc.id)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent bg-[var(--surface-slot)] px-2.5 py-1.5 text-left transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--surface-cell-hover)]"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold">{npc.name}</div>
+                        <div className="truncate text-[10px] text-[var(--ink-muted)]">
+                          {locationLabel}
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-bold tabular-nums opacity-85">
+                        {scores.familiarity}%
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </GameCell>
         </div>
       </div>
     </main>

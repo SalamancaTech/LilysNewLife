@@ -24,11 +24,53 @@ export interface ClockStage {
 export type GameModalId =
   | 'pause'
   | 'pause-settings'
-  | 'clothing'
+  | 'finances'
   | 'characters'
   | 'map'
   | 'sub-locations'
+  | 'weather'
+  | 'save-game'
+  | 'load-game'
   | 'info';
+
+export type WeatherEventId =
+  | 'clear-breeze'
+  | 'golden-morning'
+  | 'sunshower'
+  | 'heatwave'
+  | 'humid-haze'
+  | 'heavy-downpour'
+  | 'cold-snap'
+  | 'electric-storm';
+
+export type WeatherIconKind =
+  | 'sun'
+  | 'cloud-sun'
+  | 'cloud-rain'
+  | 'cloud-lightning'
+  | 'snowflake'
+  | 'flame'
+  | 'wind';
+
+export interface WeatherEventDefinition {
+  id: WeatherEventId;
+  name: string;
+  icon: WeatherIconKind;
+  outdoorTempDelta: number;
+  indoorTempDelta: number;
+  moodName: string;
+  moodSummary: string;
+  /** Core attribute cell ID (2–8) -> morning delta applied when the weather hits */
+  statModifiers: Partial<Record<number, number>>;
+  weight: number;
+}
+
+export interface ActiveWeatherState {
+  day: number;
+  eventId: WeatherEventId;
+  /** Daily micro-variance (-3 to +3 °F) applied to outdoor shifts */
+  tempVariance: number;
+}
 
 export interface InfoModalContent {
   title: string;
@@ -103,6 +145,66 @@ export interface ActiveLocationState {
   locationId: number;
   subLocationId: string;
 }
+
+export type RelationalScoreKey = 'familiarity' | 'trust' | 'attraction' | 'desire';
+
+export interface RelationalScores {
+  familiarity: number;
+  trust: number;
+  attraction: number;
+  desire: number;
+}
+
+export type NpcGroupId =
+  | 'anchors'
+  | 'job-academia'
+  | 'retail-services'
+  | 'high-risk-transit'
+  | 'nightlife';
+
+export interface NpcProfile {
+  id: string;
+  name: string;
+  role: string;
+  group: NpcGroupId;
+  subgroup: string;
+  primaryZones: string;
+  homeLocationId: number | null;
+  homeSubLocationId: string | null;
+  locationIds: ReadonlyArray<number>;
+  scores: RelationalScores;
+}
+
+export interface FinanceTransaction {
+  id: string;
+  label: string;
+  amount: number;
+  day: number;
+  stageName: string;
+}
+
+export interface FinanceState {
+  balance: number;
+  transactions: FinanceTransaction[];
+}
+
+export interface GameSaveSnapshot {
+  day: number;
+  stageIndex: number;
+  statusBars: Record<number, StatusBarState>;
+  activeLocation: ActiveLocationState;
+  finances: FinanceState;
+  npcScores: Record<string, RelationalScores>;
+  weather?: ActiveWeatherState;
+}
+
+export interface SaveSlotRecord {
+  slotId: string;
+  label: string;
+  savedAt: string;
+  snapshot: GameSaveSnapshot;
+}
+
 
 
 

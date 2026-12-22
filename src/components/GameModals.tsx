@@ -2,47 +2,60 @@ import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import type {
   ActiveLocationState,
+  ActiveWeatherState,
+  FinanceState,
   GameModalId,
   GameSettings,
   InfoModalContent,
+  RelationalScoreKey,
+  RelationalScores,
+  SaveSlotRecord,
 } from '../types/game';
+import { CharactersModalView } from './CharactersModalView';
+import { FinancesModalView } from './FinancesModalView';
 import { MapModalView, SubLocationsModalView } from './LocationModals';
+import { SaveLoadModalView } from './SaveLoadModalView';
 import { SettingsFields } from './SettingsFields';
+import { WeatherModalView } from './WeatherModalView';
 
 interface GameModalsProps {
   activeModal: GameModalId | null;
   infoContent: InfoModalContent | null;
   settings: GameSettings;
   activeLocation: ActiveLocationState;
+  weather: ActiveWeatherState;
+  currentLocationTemp: number;
+  isCurrentLocationIndoor: boolean;
+  finances: FinanceState;
+  npcScores: Record<string, RelationalScores>;
+  selectedNpcId: string | null;
+  saveSlots: Record<string, SaveSlotRecord>;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onSelectLocation: (locationId: number, subLocationId: string) => void;
   onSelectSubLocation: (subLocationId: string) => void;
+  onAdjustBalance: (delta: number, label: string) => void;
+  onAdjustNpcScore: (npcId: string, key: RelationalScoreKey, delta: number) => void;
+  onRerollWeather: () => void;
+  onSaveSlot: (slotId: string, label: string) => void;
+  onLoadSlot: (slot: SaveSlotRecord) => void;
+  onDeleteSlot: (slotId: string) => void;
   onOpenModal: (modal: GameModalId) => void;
-  onOpenInfo: (info: InfoModalContent) => void;
+  onInspectNpc: (npcId: string) => void;
   onReturnToTitle: () => void;
   onClose: () => void;
 }
 
-const LARGE_MODAL_META: Record<
-  'clothing' | 'characters' | 'map' | 'sub-locations',
-  { title: string; placeholder: string }
+const LARGE_MODAL_TITLES: Record<
+  'finances' | 'characters' | 'map' | 'sub-locations' | 'weather' | 'save-game' | 'load-game',
+  string
 > = {
-  clothing: {
-    title: 'Clothing',
-    placeholder: 'Wardrobe inventory and outfit slots will appear here.',
-  },
-  characters: {
-    title: 'Characters',
-    placeholder: 'Character profiles and relationship details will appear here.',
-  },
-  map: {
-    title: 'Map',
-    placeholder: 'Interactive world locations and travel routes will appear here.',
-  },
-  'sub-locations': {
-    title: 'Areas',
-    placeholder: 'Local rooms and points of interest will appear here.',
-  },
+  finances: 'Finances',
+  characters: 'Characters',
+  map: 'Map',
+  'sub-locations': 'Areas',
+  weather: 'Weather & Mood',
+  'save-game': 'Save Game',
+  'load-game': 'Load Game',
 };
 
 export function GameModals({
@@ -50,11 +63,24 @@ export function GameModals({
   infoContent,
   settings,
   activeLocation,
+  weather,
+  currentLocationTemp,
+  isCurrentLocationIndoor,
+  finances,
+  npcScores,
+  selectedNpcId,
+  saveSlots,
   onUpdateSettings,
   onSelectLocation,
   onSelectSubLocation,
+  onAdjustBalance,
+  onAdjustNpcScore,
+  onRerollWeather,
+  onSaveSlot,
+  onLoadSlot,
+  onDeleteSlot,
   onOpenModal,
-  onOpenInfo,
+  onInspectNpc,
   onReturnToTitle,
   onClose,
 }: GameModalsProps) {
@@ -74,10 +100,13 @@ export function GameModals({
   if (!activeModal) return null;
 
   const isLargePanel =
-    activeModal === 'clothing' ||
+    activeModal === 'finances' ||
     activeModal === 'characters' ||
     activeModal === 'map' ||
-    activeModal === 'sub-locations';
+    activeModal === 'sub-locations' ||
+    activeModal === 'weather' ||
+    activeModal === 'save-game' ||
+    activeModal === 'load-game';
 
   return (
     <div
@@ -103,13 +132,7 @@ export function GameModals({
 
           <button
             type="button"
-            onClick={() =>
-              onOpenInfo({
-                title: 'Save Game',
-                description:
-                  'Save slots will be enabled once persistent game state serialization is connected.',
-              })
-            }
+            onClick={() => onOpenModal('save-game')}
             className="gel-btn rounded-xl px-5 py-2.5 text-base cursor-pointer"
           >
             Save Game
@@ -117,13 +140,7 @@ export function GameModals({
 
           <button
             type="button"
-            onClick={() =>
-              onOpenInfo({
-                title: 'Load Game',
-                description:
-                  'Saved game slots will appear here once save files are wired into the game engine.',
-              })
-            }
+            onClick={() => onOpenModal('load-game')}
             className="gel-btn rounded-xl px-5 py-2.5 text-base cursor-pointer"
           >
             Load Game
@@ -185,37 +202,78 @@ export function GameModals({
       )}
 
       {isLargePanel && (
-        <div className="gel-panel relative flex h-[84dvh] w-full max-w-4xl flex-col gap-4 rounded-2xl p-5 sm:p-7">
+        <div
+          className={`gel-panel relative flex h-[86dvh] w-full flex-col gap-3.5 rounded-2xl p-5 sm:p-6 ${
+            activeModal === 'map' ? 'max-w-5xl' : 'max-w-4xl'
+          }`}
+        >
           <button
             type="button"
             onClick={onClose}
-            aria-label={`Close ${LARGE_MODAL_META[activeModal].title}`}
+            aria-label={`Close ${LARGE_MODAL_TITLES[activeModal]}`}
             className="absolute top-4 right-4 rounded-lg p-1.5 opacity-75 transition-opacity hover:opacity-100 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
 
           <h2 className="gel-title text-center text-2xl sm:text-3xl">
-            {LARGE_MODAL_META[activeModal].title}
+            {LARGE_MODAL_TITLES[activeModal]}
           </h2>
 
-          {activeModal === 'map' ? (
+          {activeModal === 'map' && (
             <MapModalView
               activeLocation={activeLocation}
+              weather={weather}
               onSelectLocation={onSelectLocation}
+              onInspectNpc={onInspectNpc}
             />
-          ) : activeModal === 'sub-locations' ? (
+          )}
+
+          {activeModal === 'sub-locations' && (
             <SubLocationsModalView
               activeLocation={activeLocation}
               onSelectSubLocation={onSelectSubLocation}
               onOpenFullMap={() => onOpenModal('map')}
             />
-          ) : (
-            <div className="cell-scroll flex flex-1 min-h-0 items-center justify-center overflow-y-auto rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-6 text-center">
-              <p className="max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
-                {LARGE_MODAL_META[activeModal].placeholder}
-              </p>
-            </div>
+          )}
+
+          {activeModal === 'weather' && (
+            <WeatherModalView
+              weather={weather}
+              currentLocationTemp={currentLocationTemp}
+              isCurrentLocationIndoor={isCurrentLocationIndoor}
+              devMode={settings.devMode}
+              onRerollWeather={onRerollWeather}
+            />
+          )}
+
+          {activeModal === 'characters' && (
+            <CharactersModalView
+              npcScores={npcScores}
+              activeLocation={activeLocation}
+              initialSelectedNpcId={selectedNpcId}
+              devMode={settings.devMode}
+              onAdjustNpcScore={onAdjustNpcScore}
+              onTravelToNpc={onSelectLocation}
+            />
+          )}
+
+          {activeModal === 'finances' && (
+            <FinancesModalView
+              finances={finances}
+              devMode={settings.devMode}
+              onAdjustBalance={onAdjustBalance}
+            />
+          )}
+
+          {(activeModal === 'save-game' || activeModal === 'load-game') && (
+            <SaveLoadModalView
+              mode={activeModal === 'save-game' ? 'save' : 'load'}
+              saveSlots={saveSlots}
+              onSaveSlot={onSaveSlot}
+              onLoadSlot={onLoadSlot}
+              onDeleteSlot={onDeleteSlot}
+            />
           )}
 
           <div className="flex justify-center">

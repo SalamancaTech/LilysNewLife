@@ -209,10 +209,10 @@ export const GAME_CELLS: Record<number, CellDefinition> = {
   },
   10: {
     id: 10,
-    label: 'Clothing',
+    label: 'Finances',
     slot: 'action',
-    visualHint: 'Wardrobe icon layer',
-    infoHint: 'Open clothing panel',
+    visualHint: 'Wallet balance layer',
+    infoHint: 'Current cash balance & transaction ledger',
     interactive: true,
   },
   11: {
@@ -220,7 +220,7 @@ export const GAME_CELLS: Record<number, CellDefinition> = {
     label: 'Characters',
     slot: 'action',
     visualHint: 'Roster icon layer',
-    infoHint: 'Open characters panel',
+    infoHint: 'Open NPC roster & relational scores',
     interactive: true,
   },
   12: {
@@ -291,9 +291,9 @@ export const GAME_CELLS: Record<number, CellDefinition> = {
   },
   21: {
     id: 21,
-    label: 'Side Context',
+    label: 'People Nearby',
     slot: 'sidebar',
-    visualHint: 'Companion artwork or item preview frame',
-    infoHint: 'Scrollable scene notes, inventory, or companion info',
+    visualHint: 'Active location NPC roster preview',
+    infoHint: 'Characters present here and relational summary',
   },
 };

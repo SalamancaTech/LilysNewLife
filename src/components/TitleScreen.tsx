@@ -5,20 +5,22 @@ import type { GameSettings, InfoModalContent } from '../types/game';
 import { SettingsFields } from './SettingsFields';
 
 interface TitleScreenProps {
-  hasStartedGame: boolean;
+  canContinue: boolean;
   settings: GameSettings;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onNewGame: () => void;
   onContinueGame: () => void;
+  onOpenLoadGame: () => void;
   onOpenInfo: (info: InfoModalContent) => void;
 }
 
 export function TitleScreen({
-  hasStartedGame,
+  canContinue,
   settings,
   onUpdateSettings,
   onNewGame,
   onContinueGame,
+  onOpenLoadGame,
   onOpenInfo,
 }: TitleScreenProps) {
   const [showSettings, setShowSettings] = useState(false);
@@ -60,7 +62,7 @@ export function TitleScreen({
                 </p>
 
                 <nav className="flex flex-col items-end gap-3.5" aria-label="Main menu">
-                  {hasStartedGame && (
+                  {canContinue && (
                     <button
                       type="button"
                       onClick={onContinueGame}
@@ -80,13 +82,7 @@ export function TitleScreen({
 
                   <button
                     type="button"
-                    onClick={() =>
-                      onOpenInfo({
-                        title: 'Load Game',
-                        description:
-                          'Saved game slots will appear here once save files are wired into the game engine.',
-                      })
-                    }
+                    onClick={onOpenLoadGame}
                     className="gel-btn whitespace-nowrap shrink-0 rounded-xl px-5 py-2.5 text-base cursor-pointer"
                   >
                     Load Game
