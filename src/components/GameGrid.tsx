@@ -5,13 +5,18 @@ import {
   Menu,
   SlidersHorizontal,
   Sparkles,
-  UserRound,
   Users,
   Wallet,
 } from 'lucide-react';
 import { GAME_CELLS } from '../data/gameConfig';
 import { getLocationById, getSubLocationById } from '../data/locations';
 import { INITIAL_NPCS, RELATIONAL_SCORE_META } from '../data/npcs';
+import {
+  getNpcCurrentSpot,
+  getTimeSegmentFromStageIndex,
+  isNpcAtLocationAtStage,
+  TIME_SEGMENT_LABELS,
+} from '../data/npcSchedules';
 import {
   formatSignedTemp,
   getFormattedWeatherModifiers,
@@ -21,11 +26,15 @@ import {
 import type {
   ActiveLocationState,
   ActiveWeatherState,
+  ClothingCategory,
   FinanceState,
   GameModalId,
   RelationalScores,
   StatusBarState,
+  WardrobeState,
 } from '../types/game';
+import { useStagedSwap } from '../utils/usePresenceTransition';
+import { CharacterPortraitCell } from './cells/CharacterPortraitCell';
 import { ClockCell } from './cells/ClockCell';
 import { DiagonalSplitCell } from './cells/DiagonalSplitCell';
 import { GameCell } from './cells/GameCell';
@@ -38,6 +47,7 @@ interface GameGridProps {
   statusBars: Record<number, StatusBarState>;
   activeLocation: ActiveLocationState;
   weather: ActiveWeatherState;
+  wardrobe: WardrobeState;
   isLocationIndoor: boolean;
   sceneImageUrl: string | null;
   finances: FinanceState;
@@ -45,6 +55,8 @@ interface GameGridProps {
   devMode: boolean;
   onAdvanceTime: () => void;
   onAdjustStatus: (cellId: number, delta: number) => void;
+  onEquipClothing: (itemId: string) => void;
+  onUnequipClothingSlot: (category: ClothingCategory) => void;
   onOpenModal: (modal: GameModalId) => void;
   onInspectNpc: (npcId: string) => void;
 }
@@ -57,6 +69,7 @@ export function GameGrid({
   statusBars,
   activeLocation,
   weather,
+  wardrobe,
   isLocationIndoor,
   sceneImageUrl,
   finances,
@@ -64,6 +77,8 @@ export function GameGrid({
   devMode,
   onAdvanceTime,
   onAdjustStatus,
+  onEquipClothing,
+  onUnequipClothingSlot,
   onOpenModal,
   onInspectNpc,
 }: GameGridProps) {
@@ -73,13 +88,27 @@ export function GameGrid({
     currentLocation,
     activeLocation.subLocationId
   );
-  const showSceneImage = Boolean(sceneImageUrl && failedSceneUrl !== sceneImageUrl);
+  const sceneKey = `${activeLocation.locationId}:${activeLocation.subLocationId}`;
+  const { displayed: displayedScene, phase: scenePhase } = useStagedSwap(
+    {
+      location: currentLocation,
+      subLocation: currentSubLocation,
+      imageUrl: sceneImageUrl,
+    },
+    sceneKey,
+    140,
+    240
+  );
+  const showSceneImage = Boolean(
+    displayedScene.imageUrl && failedSceneUrl !== displayedScene.imageUrl
+  );
   const weatherDef = getWeatherEventById(weather.eventId);
   const currentTempShift = getWeatherTempShift(isLocationIndoor, weather);
   const weatherModifiers = getFormattedWeatherModifiers(weather);
+  const activeTimeSegment = getTimeSegmentFromStageIndex(stageIndex);
 
   const npcsAtCurrentLocation = INITIAL_NPCS.filter((npc) =>
-    npc.locationIds.includes(activeLocation.locationId)
+    isNpcAtLocationAtStage(npc, activeLocation.locationId, stageIndex)
   );
 
   return (
@@ -196,11 +225,12 @@ export function GameGrid({
           />
         </div>
 
-        {/* Left Bottom (70% height): Cell 12 — Character Portrait */}
+        {/* Left Bottom (70% height): Cell 12 — Character Portrait & Clothing Inventory */}
         <div className="min-h-0 min-w-0">
-          <GameCell
-            cell={GAME_CELLS[12]}
-            icon={<UserRound className="h-7 w-7" aria-hidden="true" />}
+          <CharacterPortraitCell
+            wardrobe={wardrobe}
+            onEquipItem={onEquipClothing}
+            onUnequipSlot={onUnequipClothingSlot}
           />
         </div>
       </div>
@@ -211,42 +241,51 @@ export function GameGrid({
         <div className="min-h-0 min-w-0">
           <GameCell cell={GAME_CELLS[13]}>
             <div className="flex flex-1 min-h-0 flex-col justify-between gap-2">
-              {showSceneImage && sceneImageUrl ? (
-                <div className="relative flex flex-1 min-h-[72px] items-end overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
-                  <img
-                    src={sceneImageUrl}
-                    alt={`${currentSubLocation.name} at ${currentLocation.name}`}
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedSceneUrl(sceneImageUrl)}
-                    className="absolute inset-0 h-full w-full object-cover"
-                  />
-                  <div className="relative z-10 w-full bg-gradient-to-t from-black/75 via-black/35 to-transparent px-3 py-2 text-white">
-                    <div className="truncate text-sm font-bold leading-snug">
-                      {currentSubLocation.name}
-                    </div>
-                    <div className="truncate text-xs text-white/80">
-                      {currentLocation.name}
-                      {currentLocation.subtitle ? ` · ${currentLocation.subtitle}` : ''}
+              <div
+                data-phase={scenePhase}
+                className="subloc-stage-transition flex flex-1 min-h-[72px] flex-col"
+              >
+                {showSceneImage && displayedScene.imageUrl ? (
+                  <div className="relative flex flex-1 min-h-[72px] items-end overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
+                    <img
+                      src={displayedScene.imageUrl}
+                      alt={`${displayedScene.subLocation.name} at ${displayedScene.location.name}`}
+                      referrerPolicy="no-referrer"
+                      onError={() => setFailedSceneUrl(displayedScene.imageUrl)}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <div className="relative z-10 w-full bg-gradient-to-t from-black/75 via-black/35 to-transparent px-3 py-2 text-white">
+                      <div className="truncate text-sm font-bold leading-snug">
+                        {displayedScene.subLocation.name}
+                      </div>
+                      <div className="truncate text-xs text-white/80">
+                        {displayedScene.location.name}
+                        {displayedScene.location.subtitle
+                          ? ` · ${displayedScene.location.subtitle}`
+                          : ''}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ) : (
-                <div className="flex flex-1 min-h-[72px] items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3 text-center">
-                  <div className="flex flex-col items-center gap-1.5">
-                    <Image className="h-7 w-7 opacity-70" aria-hidden="true" />
-                    <span className="text-sm font-bold leading-snug">
-                      {currentSubLocation.name}
-                    </span>
-                    <span className="text-xs text-[var(--ink-muted)]">
-                      {currentLocation.name}
-                      {currentLocation.subtitle ? ` · ${currentLocation.subtitle}` : ''}
-                    </span>
+                ) : (
+                  <div className="flex flex-1 min-h-[72px] items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3 text-center">
+                    <div className="flex flex-col items-center gap-1.5">
+                      <Image className="h-7 w-7 opacity-70" aria-hidden="true" />
+                      <span className="text-sm font-bold leading-snug">
+                        {displayedScene.subLocation.name}
+                      </span>
+                      <span className="text-xs text-[var(--ink-muted)]">
+                        {displayedScene.location.name}
+                        {displayedScene.location.subtitle
+                          ? ` · ${displayedScene.location.subtitle}`
+                          : ''}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
               <div className="flex shrink-0 items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-xs text-[var(--ink-muted)]">
-                  Location {currentLocation.id}.{currentSubLocation.number}
+                  Location {displayedScene.location.id}.{displayedScene.subLocation.number}
                 </p>
                 <button
                   type="button"
@@ -345,7 +384,8 @@ export function GameGrid({
               {npcsAtCurrentLocation.length > 0 ? (
                 <div className="flex flex-col gap-2">
                   <div className="text-[11px] font-semibold text-[var(--ink-muted)]">
-                    At {currentLocation.name} ({npcsAtCurrentLocation.length})
+                    At {currentLocation.name} · {TIME_SEGMENT_LABELS[activeTimeSegment]} (
+                    {npcsAtCurrentLocation.length})
                   </div>
                   {npcsAtCurrentLocation.map((npc) => {
                     const scores = npcScores[npc.id] ?? npc.scores;
@@ -416,10 +456,11 @@ export function GameGrid({
 
                 {INITIAL_NPCS.map((npc) => {
                   const scores = npcScores[npc.id] ?? npc.scores;
+                  const currentSpot = getNpcCurrentSpot(npc, stageIndex);
                   const locationLabel =
-                    npc.homeLocationId !== null
-                      ? getLocationById(npc.homeLocationId).name
-                      : npc.subgroup;
+                    currentSpot.locationId !== null
+                      ? `${getLocationById(currentSpot.locationId).name} · ${currentSpot.label}`
+                      : currentSpot.label;
                   return (
                     <button
                       key={npc.id}

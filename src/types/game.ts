@@ -162,6 +162,17 @@ export type NpcGroupId =
   | 'high-risk-transit'
   | 'nightlife';
 
+export type TimeSegment = 'dawn' | 'morning' | 'day' | 'evening' | 'night';
+
+export interface ScheduledSpot {
+  locationId: number | null;
+  subLocationId: string | null;
+  label: string;
+  isCoffeePool?: boolean;
+}
+
+export type NpcDailySchedule = Record<TimeSegment, ScheduledSpot>;
+
 export interface NpcProfile {
   id: string;
   name: string;
@@ -188,6 +199,30 @@ export interface FinanceState {
   transactions: FinanceTransaction[];
 }
 
+export type ClothingCategory =
+  | 'tops'
+  | 'bottoms'
+  | 'dresses'
+  | 'jackets'
+  | 'bras'
+  | 'panties'
+  | 'shoes'
+  | 'accessories';
+
+export interface ClothingItem {
+  id: string;
+  name: string;
+  category: ClothingCategory;
+  description?: string;
+  /** Optional PNG filename inside public/assets/character/outfit-layers/<category>/ */
+  layerImage?: string;
+}
+
+export interface WardrobeState {
+  equipped: Record<ClothingCategory, string | null>;
+  inventoryIds: string[];
+}
+
 export interface GameSaveSnapshot {
   day: number;
   stageIndex: number;
@@ -196,6 +231,7 @@ export interface GameSaveSnapshot {
   finances: FinanceState;
   npcScores: Record<string, RelationalScores>;
   weather?: ActiveWeatherState;
+  wardrobe?: WardrobeState;
 }
 
 export interface SaveSlotRecord {

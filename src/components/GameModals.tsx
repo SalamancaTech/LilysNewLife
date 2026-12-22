@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type {
   ActiveLocationState,
@@ -11,6 +11,7 @@ import type {
   RelationalScores,
   SaveSlotRecord,
 } from '../types/game';
+import { usePresenceTransition } from '../utils/usePresenceTransition';
 import { CharactersModalView } from './CharactersModalView';
 import { FinancesModalView } from './FinancesModalView';
 import { MapModalView, SubLocationsModalView } from './LocationModals';
@@ -22,6 +23,7 @@ interface GameModalsProps {
   activeModal: GameModalId | null;
   infoContent: InfoModalContent | null;
   settings: GameSettings;
+  stageIndex: number;
   activeLocation: ActiveLocationState;
   weather: ActiveWeatherState;
   currentLocationTemp: number;
@@ -62,6 +64,7 @@ export function GameModals({
   activeModal,
   infoContent,
   settings,
+  stageIndex,
   activeLocation,
   weather,
   currentLocationTemp,
@@ -84,6 +87,23 @@ export function GameModals({
   onReturnToTitle,
   onClose,
 }: GameModalsProps) {
+  const isOpen = Boolean(activeModal);
+  const { mounted, phase } = usePresenceTransition(isOpen, 220);
+  const [renderedModal, setRenderedModal] = useState<GameModalId | null>(activeModal);
+  const [renderedInfo, setRenderedInfo] = useState<InfoModalContent | null>(infoContent);
+
+  useEffect(() => {
+    if (activeModal) {
+      setRenderedModal(activeModal);
+    }
+  }, [activeModal]);
+
+  useEffect(() => {
+    if (infoContent) {
+      setRenderedInfo(infoContent);
+    }
+  }, [infoContent]);
+
   useEffect(() => {
     if (!activeModal) return;
 
@@ -97,28 +117,35 @@ export function GameModals({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeModal, onClose]);
 
-  if (!activeModal) return null;
+  const currentModal = activeModal ?? renderedModal;
+  const currentInfo = infoContent ?? renderedInfo;
+
+  if (!mounted || !currentModal) return null;
 
   const isLargePanel =
-    activeModal === 'finances' ||
-    activeModal === 'characters' ||
-    activeModal === 'map' ||
-    activeModal === 'sub-locations' ||
-    activeModal === 'weather' ||
-    activeModal === 'save-game' ||
-    activeModal === 'load-game';
+    currentModal === 'finances' ||
+    currentModal === 'characters' ||
+    currentModal === 'map' ||
+    currentModal === 'sub-locations' ||
+    currentModal === 'weather' ||
+    currentModal === 'save-game' ||
+    currentModal === 'load-game';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
+      data-state={phase}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && activeModal) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="modal-backdrop-transition fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
     >
-      {activeModal === 'pause' && (
-        <div className="gel-panel relative flex w-full max-w-md flex-col gap-3.5 rounded-2xl p-6 text-center sm:p-8">
+      {currentModal === 'pause' && (
+        <div
+          data-state={phase}
+          className="modal-panel-transition gel-panel relative flex w-full max-w-md flex-col gap-3.5 rounded-2xl p-6 text-center sm:p-8"
+        >
           <button
             type="button"
             onClick={onClose}
@@ -172,8 +199,11 @@ export function GameModals({
         </div>
       )}
 
-      {activeModal === 'pause-settings' && (
-        <div className="gel-panel relative flex w-full max-w-md flex-col gap-5 rounded-2xl p-6 sm:p-8">
+      {currentModal === 'pause-settings' && (
+        <div
+          data-state={phase}
+          className="modal-panel-transition gel-panel relative flex w-full max-w-md flex-col gap-5 rounded-2xl p-6 sm:p-8"
+        >
           <button
             type="button"
             onClick={onClose}
@@ -203,33 +233,40 @@ export function GameModals({
 
       {isLargePanel && (
         <div
-          className={`gel-panel relative flex h-[86dvh] w-full flex-col gap-3.5 rounded-2xl p-5 sm:p-6 ${
-            activeModal === 'map' ? 'max-w-5xl' : 'max-w-4xl'
+          data-state={phase}
+          className={`modal-panel-transition gel-panel relative flex h-[86dvh] w-full flex-col gap-3.5 rounded-2xl p-5 sm:p-6 ${
+            currentModal === 'map' ? 'max-w-5xl' : 'max-w-4xl'
           }`}
         >
           <button
             type="button"
             onClick={onClose}
-            aria-label={`Close ${LARGE_MODAL_TITLES[activeModal]}`}
+            aria-label={`Close ${LARGE_MODAL_TITLES[currentModal]}`}
             className="absolute top-4 right-4 rounded-lg p-1.5 opacity-75 transition-opacity hover:opacity-100 cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
 
           <h2 className="gel-title text-center text-2xl sm:text-3xl">
-            {LARGE_MODAL_TITLES[activeModal]}
+            {LARGE_MODAL_TITLES[currentModal]}
           </h2>
 
-          {activeModal === 'map' && (
+          <div
+            key={currentModal}
+            className="modal-view-enter flex flex-1 min-h-0 flex-col"
+          >
+
+          {currentModal === 'map' && (
             <MapModalView
               activeLocation={activeLocation}
+              stageIndex={stageIndex}
               weather={weather}
               onSelectLocation={onSelectLocation}
               onInspectNpc={onInspectNpc}
             />
           )}
 
-          {activeModal === 'sub-locations' && (
+          {currentModal === 'sub-locations' && (
             <SubLocationsModalView
               activeLocation={activeLocation}
               onSelectSubLocation={onSelectSubLocation}
@@ -237,7 +274,7 @@ export function GameModals({
             />
           )}
 
-          {activeModal === 'weather' && (
+          {currentModal === 'weather' && (
             <WeatherModalView
               weather={weather}
               currentLocationTemp={currentLocationTemp}
@@ -247,10 +284,11 @@ export function GameModals({
             />
           )}
 
-          {activeModal === 'characters' && (
+          {currentModal === 'characters' && (
             <CharactersModalView
               npcScores={npcScores}
               activeLocation={activeLocation}
+              stageIndex={stageIndex}
               initialSelectedNpcId={selectedNpcId}
               devMode={settings.devMode}
               onAdjustNpcScore={onAdjustNpcScore}
@@ -258,7 +296,7 @@ export function GameModals({
             />
           )}
 
-          {activeModal === 'finances' && (
+          {currentModal === 'finances' && (
             <FinancesModalView
               finances={finances}
               devMode={settings.devMode}
@@ -266,15 +304,17 @@ export function GameModals({
             />
           )}
 
-          {(activeModal === 'save-game' || activeModal === 'load-game') && (
+          {(currentModal === 'save-game' || currentModal === 'load-game') && (
             <SaveLoadModalView
-              mode={activeModal === 'save-game' ? 'save' : 'load'}
+              mode={currentModal === 'save-game' ? 'save' : 'load'}
               saveSlots={saveSlots}
               onSaveSlot={onSaveSlot}
               onLoadSlot={onLoadSlot}
               onDeleteSlot={onDeleteSlot}
             />
           )}
+
+          </div>
 
           <div className="flex justify-center">
             <button
@@ -288,8 +328,11 @@ export function GameModals({
         </div>
       )}
 
-      {activeModal === 'info' && infoContent && (
-        <div className="gel-panel relative flex w-full max-w-md flex-col gap-4 rounded-2xl p-6 text-center sm:p-8">
+      {currentModal === 'info' && currentInfo && (
+        <div
+          data-state={phase}
+          className="modal-panel-transition gel-panel relative flex w-full max-w-md flex-col gap-4 rounded-2xl p-6 text-center sm:p-8"
+        >
           <button
             type="button"
             onClick={onClose}
@@ -299,9 +342,9 @@ export function GameModals({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          <h2 className="gel-title text-2xl sm:text-3xl">{infoContent.title}</h2>
+          <h2 className="gel-title text-2xl sm:text-3xl">{currentInfo.title}</h2>
           <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
-            {infoContent.description}
+            {currentInfo.description}
           </p>
 
           <div className="mt-2 flex justify-center">

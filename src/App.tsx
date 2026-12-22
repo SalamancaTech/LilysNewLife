@@ -15,10 +15,17 @@ import {
   createInitialWeather,
   rollMorningWeather,
 } from './data/weather';
+import {
+  createInitialWardrobe,
+  equipClothingItem,
+  normalizeWardrobeState,
+  unequipClothingSlot,
+} from './data/wardrobe';
 import type {
   ActiveLocationState,
   ActiveScreen,
   ActiveWeatherState,
+  ClothingCategory,
   FinanceState,
   GameModalId,
   GameSaveSnapshot,
@@ -28,6 +35,7 @@ import type {
   RelationalScores,
   SaveSlotRecord,
   StatusBarState,
+  WardrobeState,
 } from './types/game';
 import {
   AUTO_SAVE_SLOT_ID,
@@ -85,6 +93,9 @@ export function App() {
   );
   const [weather, setWeather] = useState<ActiveWeatherState>(() =>
     createInitialWeather(1)
+  );
+  const [wardrobe, setWardrobe] = useState<WardrobeState>(() =>
+    createInitialWardrobe()
   );
   const [locationClimate, setLocationClimate] = useState<{
     baseTemp: number;
@@ -166,8 +177,18 @@ export function App() {
       finances,
       npcScores,
       weather,
+      wardrobe,
     }),
-    [clock.day, clock.stageIndex, statusBars, activeLocation, finances, npcScores, weather]
+    [
+      clock.day,
+      clock.stageIndex,
+      statusBars,
+      activeLocation,
+      finances,
+      npcScores,
+      weather,
+      wardrobe,
+    ]
   );
 
   // Quietly update Auto-Save in browser localStorage while playing
@@ -195,6 +216,7 @@ export function App() {
       transactions: [...INITIAL_FINANCES.transactions],
     });
     setNpcScores(createInitialNpcScores());
+    setWardrobe(createInitialWardrobe());
     setSelectedNpcId(null);
     setActiveModal(null);
     setActiveScreen('game');
@@ -207,6 +229,7 @@ export function App() {
     setFinances(snapshot.finances);
     setNpcScores({ ...createInitialNpcScores(), ...snapshot.npcScores });
     setWeather(snapshot.weather ?? createInitialWeather(snapshot.day));
+    setWardrobe(normalizeWardrobeState(snapshot.wardrobe));
     setHasStartedGame(true);
     setActiveModal(null);
     setActiveScreen('game');
@@ -243,6 +266,14 @@ export function App() {
     setWeather(nextWeather);
     setStatusBars((prev) => applyWeatherModifiersToStatusBars(prev, nextWeather));
   }, [clock.day, weather.eventId]);
+
+  const handleEquipClothing = useCallback((itemId: string) => {
+    setWardrobe((prev) => equipClothingItem(prev, itemId));
+  }, []);
+
+  const handleUnequipClothingSlot = useCallback((category: ClothingCategory) => {
+    setWardrobe((prev) => unequipClothingSlot(prev, category));
+  }, []);
 
   const handleAdjustStatus = useCallback((cellId: number, delta: number) => {
     setStatusBars((prev) => {
@@ -390,6 +421,7 @@ export function App() {
           statusBars={statusBars}
           activeLocation={activeLocation}
           weather={weather}
+          wardrobe={wardrobe}
           isLocationIndoor={locationClimate.indoor}
           sceneImageUrl={sceneImageUrl}
           finances={finances}
@@ -397,6 +429,8 @@ export function App() {
           devMode={settings.devMode}
           onAdvanceTime={handleAdvanceTime}
           onAdjustStatus={handleAdjustStatus}
+          onEquipClothing={handleEquipClothing}
+          onUnequipClothingSlot={handleUnequipClothingSlot}
           onOpenModal={handleOpenModal}
           onInspectNpc={handleInspectNpc}
         />
@@ -406,6 +440,7 @@ export function App() {
         activeModal={activeModal}
         infoContent={infoModalContent}
         settings={settings}
+        stageIndex={clock.stageIndex}
         activeLocation={activeLocation}
         weather={weather}
         currentLocationTemp={statusBars[1]?.value ?? 70}

@@ -293,3 +293,93 @@
   }
 }
 
+/* Smooth modal enter & exit CSS transitions (compositor-only) */
+.modal-backdrop-transition {
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity;
+}
+
+.modal-backdrop-transition[data-state='closed'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.modal-backdrop-transition[data-state='open'] {
+  opacity: 1;
+}
+
+.modal-panel-transition {
+  transition:
+    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.modal-panel-transition[data-state='closed'] {
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+}
+
+.modal-panel-transition[data-state='open'] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@keyframes modal-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-view-enter {
+  animation: modal-view-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Smooth sub-location scene & section enter/exit transitions */
+@keyframes subloc-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.subloc-stage-transition {
+  transition:
+    opacity 140ms ease-in,
+    transform 140ms ease-in;
+  will-change: opacity, transform;
+}
+
+.subloc-stage-transition[data-phase='exiting'] {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.985);
+}
+
+.subloc-stage-transition[data-phase='entering'] {
+  animation: subloc-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop-transition,
+  .modal-panel-transition,
+  .subloc-stage-transition {
+    transition-duration: 0.01ms;
+    transform: none !important;
+  }
+
+  .modal-view-enter,
+  .subloc-stage-transition[data-phase='entering'] {
+    animation: none;
+  }
+}
+
+

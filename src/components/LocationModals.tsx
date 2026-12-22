@@ -25,6 +25,11 @@ import {
 } from '../data/locations';
 import { getNpcAssetPaths, INITIAL_NPCS } from '../data/npcs';
 import {
+  getTimeSegmentFromStageIndex,
+  isNpcAtLocationAtStage,
+  TIME_SEGMENT_LABELS,
+} from '../data/npcSchedules';
+import {
   computeEffectiveTemperature,
   formatSignedTemp,
   getWeatherEventById,
@@ -36,6 +41,11 @@ import type {
   GameLocation,
   NpcProfile,
 } from '../types/game';
+import {
+  type PresencePhase,
+  usePresenceTransition,
+  useStagedSwap,
+} from '../utils/usePresenceTransition';
 
 interface LocationJsonMeta {
   defaultTemperature?: number;
@@ -55,6 +65,7 @@ interface LocationJsonMeta {
 
 interface MapModalViewProps {
   activeLocation: ActiveLocationState;
+  stageIndex: number;
   weather: ActiveWeatherState;
   onSelectLocation: (locationId: number, subLocationId: string) => void;
   onInspectNpc?: (npcId: string) => void;
@@ -107,14 +118,18 @@ function LocationNpcTile({
 function LocationDetailPopup({
   location,
   activeLocation,
+  stageIndex,
   weather,
+  phase,
   onClose,
   onSelectLocation,
   onInspectNpc,
 }: {
   location: GameLocation;
   activeLocation: ActiveLocationState;
+  stageIndex: number;
   weather: ActiveWeatherState;
+  phase: PresencePhase;
   onClose: () => void;
   onSelectLocation: (locationId: number, subLocationId: string) => void;
   onInspectNpc?: (npcId: string) => void;
@@ -154,16 +169,26 @@ function LocationDetailPopup({
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [onClose]);
 
+  const activeSegment = getTimeSegmentFromStageIndex(stageIndex);
   const npcsHere = useMemo(
-    () => INITIAL_NPCS.filter((npc) => npc.locationIds.includes(location.id)),
-    [location.id]
+    () =>
+      INITIAL_NPCS.filter((npc) =>
+        isNpcAtLocationAtStage(npc, location.id, stageIndex)
+      ),
+    [location.id, stageIndex]
   );
 
   const inspectedSub = selectedSubId
     ? location.subLocations.find((s) => s.id === selectedSubId) ?? null
     : null;
+  const { displayed: displayedSub, phase: subSwapPhase } = useStagedSwap(
+    inspectedSub,
+    selectedSubId ?? 'overview',
+    120,
+    220
+  );
 
-  const subMeta = inspectedSub ? locationMeta?.subLocations?.[inspectedSub.id] : undefined;
+  const subMeta = displayedSub ? locationMeta?.subLocations?.[displayedSub.id] : undefined;
   const baseTemp =
     typeof subMeta?.temperature === 'number'
       ? subMeta.temperature
@@ -189,12 +214,16 @@ function LocationDetailPopup({
       role="dialog"
       aria-modal="true"
       aria-label={`${location.name} details`}
+      data-state={phase}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-black/60 p-2.5 backdrop-blur-xs sm:p-4"
+      className="modal-backdrop-transition absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-black/60 p-2.5 backdrop-blur-xs sm:p-4"
     >
-      <div className="gel-panel flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--border-cell)] shadow-2xl">
+      <div
+        data-state={phase}
+        className="modal-panel-transition gel-panel flex max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--border-cell)] shadow-2xl"
+      >
         {/* Popup Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-5">
           <div className="min-w-0">
@@ -311,12 +340,17 @@ function LocationDetailPopup({
           {/* Right Column: Section Information & Stats + NPCs Present */}
           <div className="flex flex-col gap-3.5">
             {/* Section Information & Stats */}
-            <section className="flex flex-col gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3.5">
+            <section
+              data-phase={subSwapPhase}
+              className="subloc-stage-transition flex flex-col gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3.5"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-[var(--ink-secondary)]">
                   <Info className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
                   <span className="truncate">
-                    {inspectedSub ? `${inspectedSub.name} · Info & Stats` : 'Location Info & Stats'}
+                    {displayedSub
+                      ? `${displayedSub.name} · Info & Stats`
+                      : 'Location Info & Stats'}
                   </span>
                 </div>
               </div>
@@ -407,7 +441,7 @@ function LocationDetailPopup({
               <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--ink-secondary)]">
                 <span className="flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
-                  <span>Characters Here</span>
+                  <span>Characters Here · {TIME_SEGMENT_LABELS[activeSegment]}</span>
                 </span>
                 <span className="tabular-nums opacity-75">{npcsHere.length}</span>
               </div>
@@ -424,7 +458,7 @@ function LocationDetailPopup({
                 </div>
               ) : (
                 <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-cell)] px-3 py-4 text-center text-xs text-[var(--ink-muted)]">
-                  No characters assigned to this location yet.
+                  No characters scheduled here during {TIME_SEGMENT_LABELS[activeSegment]}.
                 </div>
               )}
             </section>
@@ -442,14 +476,27 @@ function LocationDetailPopup({
  */
 export function MapModalView({
   activeLocation,
+  stageIndex,
   weather,
   onSelectLocation,
   onInspectNpc,
 }: MapModalViewProps) {
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
   const [popupLocationId, setPopupLocationId] = useState<number | null>(null);
+  const [renderedPopupId, setRenderedPopupId] = useState<number | null>(null);
   const [hoveredLocationId, setHoveredLocationId] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+
+  const { mounted: popupMounted, phase: popupPhase } = usePresenceTransition(
+    popupLocationId !== null,
+    220
+  );
+
+  useEffect(() => {
+    if (popupLocationId !== null) {
+      setRenderedPopupId(popupLocationId);
+    }
+  }, [popupLocationId]);
 
   const currentLocation = getLocationById(activeLocation.locationId);
   const currentSubLocation = getSubLocationById(
@@ -459,8 +506,9 @@ export function MapModalView({
 
   const hoveredLocation =
     hoveredLocationId !== null ? getLocationById(hoveredLocationId) : null;
+  const activePopupId = popupLocationId ?? renderedPopupId;
   const popupLocation =
-    popupLocationId !== null ? getLocationById(popupLocationId) : null;
+    activePopupId !== null ? getLocationById(activePopupId) : null;
 
   const filteredLocations = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -548,7 +596,7 @@ export function MapModalView({
                 const isCurrent = loc.id === activeLocation.locationId;
                 const isHovered = loc.id === hoveredLocationId;
                 const npcCount = INITIAL_NPCS.filter((n) =>
-                  n.locationIds.includes(loc.id)
+                  isNpcAtLocationAtStage(n, loc.id, stageIndex)
                 ).length;
 
                 return (
@@ -646,7 +694,7 @@ export function MapModalView({
               filteredLocations.map((location) => {
                 const isCurrent = location.id === activeLocation.locationId;
                 const npcCount = INITIAL_NPCS.filter((n) =>
-                  n.locationIds.includes(location.id)
+                  isNpcAtLocationAtStage(n, location.id, stageIndex)
                 ).length;
                 return (
                   <button
@@ -684,12 +732,14 @@ export function MapModalView({
       )}
 
       {/* Location Detail Popup Overlay */}
-      {popupLocation && (
+      {popupMounted && popupLocation && (
         <LocationDetailPopup
           key={popupLocation.id}
           location={popupLocation}
           activeLocation={activeLocation}
+          stageIndex={stageIndex}
           weather={weather}
+          phase={popupPhase}
           onClose={() => setPopupLocationId(null)}
           onSelectLocation={(locId, subId) => {
             setPopupLocationId(null);

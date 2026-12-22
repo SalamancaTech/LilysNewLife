@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
+  Clock,
   MapPin,
   Minus,
   Plus,
@@ -17,6 +18,14 @@ import {
   NPC_GROUPS,
   RELATIONAL_SCORE_META,
 } from '../data/npcs';
+import {
+  getNpcCurrentSpot,
+  getNpcSchedule,
+  getTimeSegmentFromStageIndex,
+  isNpcAtLocationAtStage,
+  TIME_SEGMENT_LABELS,
+  TIME_SEGMENTS,
+} from '../data/npcSchedules';
 import type {
   ActiveLocationState,
   NpcGroupId,
@@ -27,6 +36,7 @@ import type {
 interface CharactersModalViewProps {
   npcScores: Record<string, RelationalScores>;
   activeLocation: ActiveLocationState;
+  stageIndex: number;
   initialSelectedNpcId?: string | null;
   devMode: boolean;
   onAdjustNpcScore: (npcId: string, key: RelationalScoreKey, delta: number) => void;
@@ -36,6 +46,7 @@ interface CharactersModalViewProps {
 export function CharactersModalView({
   npcScores,
   activeLocation,
+  stageIndex,
   initialSelectedNpcId,
   devMode,
   onAdjustNpcScore,
@@ -48,6 +59,7 @@ export function CharactersModalView({
   const [mobileShowDetail, setMobileShowDetail] = useState(Boolean(initialSelectedNpcId));
   const [query, setQuery] = useState('');
   const [failedPortraitIds, setFailedPortraitIds] = useState<Record<string, boolean>>({});
+  const activeSegment = getTimeSegmentFromStageIndex(stageIndex);
 
   const filteredNpcs = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -66,11 +78,15 @@ export function CharactersModalView({
   const selectedNpc =
     INITIAL_NPCS.find((npc) => npc.id === selectedNpcId) ?? INITIAL_NPCS[0];
   const scores = npcScores[selectedNpc.id] ?? selectedNpc.scores;
-  const homeLocation =
-    selectedNpc.homeLocationId !== null
-      ? getLocationById(selectedNpc.homeLocationId)
-      : null;
-  const isAtNpcLocation = selectedNpc.locationIds.includes(activeLocation.locationId);
+  const currentSpot = getNpcCurrentSpot(selectedNpc, stageIndex);
+  const selectedSchedule = getNpcSchedule(selectedNpc.id);
+  const currentNpcLocation =
+    currentSpot.locationId !== null ? getLocationById(currentSpot.locationId) : null;
+  const isAtNpcLocation = isNpcAtLocationAtStage(
+    selectedNpc,
+    activeLocation.locationId,
+    stageIndex
+  );
   const selectedNpcAssets = getNpcAssetPaths(selectedNpc.id);
   const showPortrait = !failedPortraitIds[selectedNpc.id];
 
@@ -156,7 +172,11 @@ export function CharactersModalView({
           ) : (
             filteredNpcs.map((npc) => {
               const isSelected = npc.id === selectedNpc.id;
-              const isNearby = npc.locationIds.includes(activeLocation.locationId);
+              const isNearby = isNpcAtLocationAtStage(
+                npc,
+                activeLocation.locationId,
+                stageIndex
+              );
               const npcScore = npcScores[npc.id] ?? npc.scores;
               return (
                 <button
@@ -241,26 +261,66 @@ export function CharactersModalView({
                 </div>
               </div>
 
-              {homeLocation && selectedNpc.homeSubLocationId && (
+              {currentNpcLocation && currentSpot.subLocationId && (
                 <button
                   type="button"
                   onClick={() =>
-                    onTravelToNpc(homeLocation.id, selectedNpc.homeSubLocationId!)
+                    onTravelToNpc(currentNpcLocation.id, currentSpot.subLocationId!)
                   }
                   className="gel-btn-secondary whitespace-nowrap shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold"
                 >
-                  {isAtNpcLocation ? 'At Location' : `Visit ${homeLocation.name}`}
+                  {isAtNpcLocation ? 'At Location' : `Visit ${currentNpcLocation.name}`}
                 </button>
               )}
             </div>
 
-            <div className="mt-2.5 flex items-start gap-1.5 text-xs text-[var(--ink-secondary)]">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
-              <span>
-                <strong className="font-semibold">Primary Zones:</strong>{' '}
-                {selectedNpc.primaryZones}
-              </span>
+            <div className="mt-2.5 flex flex-col gap-1.5 text-xs text-[var(--ink-secondary)]">
+              <div className="flex items-start gap-1.5">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                <span>
+                  <strong className="font-semibold">
+                    Now ({TIME_SEGMENT_LABELS[activeSegment]}):
+                  </strong>{' '}
+                  {currentNpcLocation
+                    ? `${currentNpcLocation.name} · ${currentSpot.label}`
+                    : currentSpot.label}
+                </span>
+              </div>
+              <div className="flex items-start gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                <span>
+                  <strong className="font-semibold">Primary Zones:</strong>{' '}
+                  {selectedNpc.primaryZones}
+                </span>
+              </div>
             </div>
+
+            {selectedSchedule && (
+              <div className="mt-3 grid grid-cols-5 gap-1">
+                {TIME_SEGMENTS.map((seg) => {
+                  const spot = selectedSchedule[seg];
+                  const isNow = seg === activeSegment;
+                  return (
+                    <div
+                      key={seg}
+                      title={`${TIME_SEGMENT_LABELS[seg]}: ${spot.label}`}
+                      className={`rounded-lg border px-1.5 py-1 text-center ${
+                        isNow
+                          ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] shadow-[var(--glow-btn)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-cell)]'
+                      }`}
+                    >
+                      <div className="text-[10px] font-bold leading-none opacity-80">
+                        {TIME_SEGMENT_LABELS[seg]}
+                      </div>
+                      <div className="mt-1 truncate text-[10px] text-[var(--ink-muted)]">
+                        {spot.label}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* 4 Relational Scores */}
