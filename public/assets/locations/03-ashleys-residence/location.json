@@ -1,0 +1,34 @@
+{
+  "id": 3,
+  "name": "Ashley's Residence",
+  "subtitle": "",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "3.1": {
+      "id": "3.1",
+      "name": "Ashley Living Room",
+      "folder": "01-ashley-living-room",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "3.2": {
+      "id": "3.2",
+      "name": "Ashley Bedroom",
+      "folder": "02-ashley-bedroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "3.3": {
+      "id": "3.3",
+      "name": "Ashley Stream Zone",
+      "folder": "03-ashley-stream-zone",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

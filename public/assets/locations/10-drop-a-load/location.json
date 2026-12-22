@@ -1,0 +1,34 @@
+{
+  "id": 10,
+  "name": "“Drop-a-Load”",
+  "subtitle": "Laundromat",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "10.1": {
+      "id": "10.1",
+      "name": "Laundry Counter",
+      "folder": "01-laundry-counter",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "10.2": {
+      "id": "10.2",
+      "name": "Laundry Machines",
+      "folder": "02-laundry-machines",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "10.3": {
+      "id": "10.3",
+      "name": "Laundry Back Office",
+      "folder": "03-laundry-back-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

@@ -242,3 +242,54 @@
     display: none;
   }
 }
+
+/* Dynamic liquid status bar motion (compositor-only) */
+@keyframes liquid-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes liquid-wave-x {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+
+@keyframes liquid-wave-y {
+  0%,
+  100% {
+    transform: translateX(-12%);
+  }
+  50% {
+    transform: translateX(12%);
+  }
+}
+
+.animate-liquid-shimmer {
+  animation: liquid-shimmer 2.8s ease-in-out infinite;
+}
+
+.animate-liquid-wave-x {
+  animation: liquid-wave-x 2.2s ease-in-out infinite;
+}
+
+.animate-liquid-wave-y {
+  animation: liquid-wave-y 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-liquid-shimmer,
+  .animate-liquid-wave-x,
+  .animate-liquid-wave-y {
+    animation: none;
+  }
+}
+

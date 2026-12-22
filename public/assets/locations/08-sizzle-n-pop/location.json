@@ -1,0 +1,58 @@
+{
+  "id": 8,
+  "name": "“Sizzle n' Pop”",
+  "subtitle": "Diner",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "8.1": {
+      "id": "8.1",
+      "name": "Diner Counter",
+      "folder": "01-diner-counter",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "8.2": {
+      "id": "8.2",
+      "name": "Diner Kitchen",
+      "folder": "02-diner-kitchen",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "8.3": {
+      "id": "8.3",
+      "name": "Diner Nice Booths",
+      "folder": "03-diner-nice-booths",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "8.4": {
+      "id": "8.4",
+      "name": "Diner Crappy Booths",
+      "folder": "04-diner-crappy-booths",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "8.5": {
+      "id": "8.5",
+      "name": "Diner Corner Booth",
+      "folder": "05-diner-corner-booth",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "8.6": {
+      "id": "8.6",
+      "name": "Diner Dumpster",
+      "folder": "06-diner-dumpster",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

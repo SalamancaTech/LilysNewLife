@@ -1,0 +1,50 @@
+{
+  "id": 4,
+  "name": "“Sleepy Sandra's”",
+  "subtitle": "Coffee Shop",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "4.1": {
+      "id": "4.1",
+      "name": "Coffee Cashier",
+      "folder": "01-coffee-cashier",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "4.2": {
+      "id": "4.2",
+      "name": "Coffee Managers Office",
+      "folder": "02-coffee-managers-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "4.3": {
+      "id": "4.3",
+      "name": "Coffee Tables",
+      "folder": "03-coffee-tables",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "4.4": {
+      "id": "4.4",
+      "name": "Coffee Basement",
+      "folder": "04-coffee-basement",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "4.5": {
+      "id": "4.5",
+      "name": "Coffee Roof",
+      "folder": "05-coffee-roof",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

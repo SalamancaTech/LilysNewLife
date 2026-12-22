@@ -1,0 +1,58 @@
+{
+  "id": 11,
+  "name": "“Pump It”",
+  "subtitle": "Gym",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "11.1": {
+      "id": "11.1",
+      "name": "Gym Entrance",
+      "folder": "01-gym-entrance",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "11.2": {
+      "id": "11.2",
+      "name": "Gym Lockers",
+      "folder": "02-gym-lockers",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "11.3": {
+      "id": "11.3",
+      "name": "Gym Showers",
+      "folder": "03-gym-showers",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "11.4": {
+      "id": "11.4",
+      "name": "Gym Main Floor",
+      "folder": "04-gym-main-floor",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "11.5": {
+      "id": "11.5",
+      "name": "Gym Classroom",
+      "folder": "05-gym-classroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "11.6": {
+      "id": "11.6",
+      "name": "Gym Sauna",
+      "folder": "06-gym-sauna",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

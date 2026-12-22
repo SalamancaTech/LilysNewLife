@@ -1,0 +1,42 @@
+{
+  "id": 12,
+  "name": "“Splashy Splashy”",
+  "subtitle": "Pool",
+  "defaultTemperature": 70,
+  "indoor": false,
+  "mapImage": "",
+  "subLocations": {
+    "12.1": {
+      "id": "12.1",
+      "name": "Pool Lockers",
+      "folder": "01-pool-lockers",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "12.2": {
+      "id": "12.2",
+      "name": "Pool Pool",
+      "folder": "02-pool-pool",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "12.3": {
+      "id": "12.3",
+      "name": "Pool Deck",
+      "folder": "03-pool-deck",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "12.4": {
+      "id": "12.4",
+      "name": "Pool Lifeguard Station",
+      "folder": "04-pool-lifeguard-station",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

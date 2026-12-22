@@ -1,0 +1,42 @@
+{
+  "id": 20,
+  "name": "“Lilith's Lake”",
+  "subtitle": "Lake",
+  "defaultTemperature": 70,
+  "indoor": false,
+  "mapImage": "",
+  "subLocations": {
+    "20.1": {
+      "id": "20.1",
+      "name": "Lake Restrooms",
+      "folder": "01-lake-restrooms",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "20.2": {
+      "id": "20.2",
+      "name": "Lake Shores",
+      "folder": "02-lake-shores",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "20.3": {
+      "id": "20.3",
+      "name": "Lake Platform",
+      "folder": "03-lake-platform",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "20.4": {
+      "id": "20.4",
+      "name": "Lake Cove",
+      "folder": "04-lake-cove",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

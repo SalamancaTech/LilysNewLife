@@ -1,0 +1,77 @@
+﻿Core Stat System - Lily's Life
+The system is split into three main types of stats, all influenced by the Clothing Modifiers (The Delilah Gauge).
+I. Core Attributes (8)
+These are static stats (0-20 base range) or gauges (0-100) primarily used for Pass/Fail CYOA skill checks, dialogue option unlocks, and defining the internal state of all characters (Lily and NPCs).
+Stat Name
+	Focus
+	Usage & Checks
+	FINANCE
+	Basic
+	A simple dollar amount (e.g., 0+). Required for purchasing items/clothing, which in turn influences the SOCIAL CLASS modifier.
+	CONFIDENCE
+	Mental/Social Buffer
+	Lily's base level of self-assurance (0-20). Used to mitigate external pressures (Social Pressure, Danger).
+	WIT
+	Analysis/Perception
+	Required for "Curious (Passive)" choices (0-20). Buffer against Mental Load.
+	GRACE
+	Physical/Aesthetic
+	Ability to move smoothly and recover from physical mistakes (0-20). Used in athletic checks and aesthetic checks.
+	INTIMIDATION
+	Social/Threat
+	A (0-20) stat. For Lily: Used to project threat and unlock forceful/Dominant dialogue options. For NPCs: Projected onto Lily; she must pass a CONFIDENCE or WILL check to resist.
+	VITALITY
+	Resource Pool
+	A numerical gauge (0-100) representing mental/physical capacity. Depleted by work, stress, and social encounters. If 0, causes penalties or forced narrative events. Low vitality negatively impacts WILL.
+	NEW BODY ACCEPTANCE (NBA)
+	Identity/Mental State
+	A 0-100 gauge. Determines mental/vitality gain/loss from PRESENTATION stat (clothing) and story events (e.g., male-gaze). Modified by "end-of-day-reflection."
+	WILL
+	Personality/Social Stance
+	A 0-100 gauge (0=Submissive, 100=Dominant). Modified by dialogue choices. High mental load (low VITALITY) acts as a negative modifier. Affects NPC interactions and unlocks specific CYOA paths.
+	II. Relational Scores (4)
+These are character-specific scores that define Lily's relationship with an NPC. All NPCs have these scores, and they determine which dialogue options and scenes are available.
+Stat Name
+	Focus
+	Usage & Checks
+	FAMILIARITY
+	Baseline Relationship
+	How well the NPC knows Lily. Unlocks introductory interaction tiers.
+	TRUST
+	Friendship/Loyalty
+	The core non-romantic bond. Unlocks access to personal secrets and deep conversations.
+	ATTRACTION
+	Romantic/Physical Interest
+	The core dating metric. Determines romantic/sexual path progression. Will be influenced by NPC preference for PRESENTATION, WILL, and SOCIAL CLASS.
+	DESIRE
+	Sexual/Physical Intent
+	Measures an NPC's active sexual interest and willingness to initiate. High DESIRE can lead to flirting, physical advances, or forced intimacy. Triggers: Boosted by ATTRACTION (all NPCs). For Male NPCs, also boosted by Lily's MALE GAZE score. For Female NPCs, also boosted by Lily's TRUST, WIT, and CONFIDENCE.
+	III. Clothing Modifiers (The Delilah Gauge - 8)
+These are dynamic values (positive or negative) applied by the specific clothing item that modify Lily's Core Attributes and/or influence NPC Relational Scores.
+Modifier Name
+	Core Impact
+	CYOA/NSFW Influence
+	RESTRICTION
+	Modifies GRACE
+	Measures physical constraint. High Restriction = high chance of tripping/failing athletic checks.
+	UTILITY
+	Modifies WIT
+	Measures practicality (pockets, weather-appropriateness). High Utility = unlocks practical solutions/reduces Mental Load.
+	EXPOSURE
+	Modifies CONFIDENCE & NPC Attraction
+	Measures visible skin/form. Higher Exposure may increase NPC Attraction and Danger in certain contexts, but may also decrease Lily's Confidence if it contradicts her internal state.
+	SOCIAL CLASS
+	Modifies NPC Familiarity/Attraction
+	Measures perceived status/formality (e.g., designer dress vs. worn t-shirt). Influenced by FINANCE (ability to purchase). Used to determine acceptance/judgement by NPCs and affects ATTRACTION.
+	PRESENTATION
+	Modifies VITALITY & CONFIDENCE (based on NBA)
+	Measures perceived gender expression (e.g., Feminine/Masculine). NPCs react based on preference (affects ATTRACTION). Low NBA + High Feminine = Vitality loss. High NBA + High Feminine = Vitality/Confidence gain.
+	MALE GAZE
+	Modifies VITALITY / CONFIDENCE / NPC DESIRE
+	Determines the intensity of 'Male Gaze' event triggers. High value = more negative events and VITALITY loss in public. Also directly increases DESIRE in Male NPCs.
+	FEMALE JUDGEMENT
+	Modifies VITALITY / CONFIDENCE
+	Determines the intensity of 'Female Judgement' event triggers. Can be high for both "sexy" (high EXPOSURE) and "slovenly" (low SOCIAL CLASS) items.
+	AWARENESS
+	Modifies VITALITY (based on NBA)
+	Measures the sensory impact or mental footprint of an item. High AWARENESS (e.g., thongs, high heels, corsets) constantly occupies mental space. This drain on VITALITY can be positive for high NBA (curiosity) or negative for low NBA (annoyance/dysphoria).

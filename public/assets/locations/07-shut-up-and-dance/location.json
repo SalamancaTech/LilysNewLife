@@ -1,0 +1,66 @@
+{
+  "id": 7,
+  "name": "“Shut Up & Dance”",
+  "subtitle": "Nightclub",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "7.1": {
+      "id": "7.1",
+      "name": "Club Entrance",
+      "folder": "01-club-entrance",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "7.2": {
+      "id": "7.2",
+      "name": "Club Bar",
+      "folder": "02-club-bar",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "7.3": {
+      "id": "7.3",
+      "name": "Club Dancefloor",
+      "folder": "03-club-dancefloor",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "7.4": {
+      "id": "7.4",
+      "name": "Club DJ Booth",
+      "folder": "04-club-dj-booth",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "7.5": {
+      "id": "7.5",
+      "name": "Club Bathroom",
+      "folder": "05-club-bathroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "7.6": {
+      "id": "7.6",
+      "name": "Club VIP Lounge",
+      "folder": "06-club-vip-lounge",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "7.7": {
+      "id": "7.7",
+      "name": "Club Back Office",
+      "folder": "07-club-back-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

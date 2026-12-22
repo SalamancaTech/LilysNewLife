@@ -1,0 +1,42 @@
+{
+  "id": 5,
+  "name": "“Whole New U”",
+  "subtitle": "Boutique",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "5.1": {
+      "id": "5.1",
+      "name": "Boutique Main Floor",
+      "folder": "01-boutique-main-floor",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "5.2": {
+      "id": "5.2",
+      "name": "Boutique Cashier",
+      "folder": "02-boutique-cashier",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "5.3": {
+      "id": "5.3",
+      "name": "Boutique Fitting Rooms",
+      "folder": "03-boutique-fitting-rooms",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "5.4": {
+      "id": "5.4",
+      "name": "Boutique Back Office",
+      "folder": "04-boutique-back-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

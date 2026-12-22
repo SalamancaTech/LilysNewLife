@@ -1,0 +1,26 @@
+{
+  "id": 9,
+  "name": "“Lakside Arms”",
+  "subtitle": "Apartments",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "9.1": {
+      "id": "9.1",
+      "name": "Apt Lobby",
+      "folder": "01-apt-lobby",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "9.2": {
+      "id": "9.2",
+      "name": "Apt Room 42",
+      "folder": "02-apt-room-42",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

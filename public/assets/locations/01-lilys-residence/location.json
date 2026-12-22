@@ -1,0 +1,50 @@
+{
+  "id": 1,
+  "name": "Lily's Residence",
+  "subtitle": "",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "1.1": {
+      "id": "1.1",
+      "name": "Lily Bedroom",
+      "folder": "01-lily-bedroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "1.2": {
+      "id": "1.2",
+      "name": "Lily Closet",
+      "folder": "02-lily-closet",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "1.3": {
+      "id": "1.3",
+      "name": "Lily Bathroom",
+      "folder": "03-lily-bathroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "1.4": {
+      "id": "1.4",
+      "name": "Lily Kitchen",
+      "folder": "04-lily-kitchen",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "1.5": {
+      "id": "1.5",
+      "name": "Lily Living Room",
+      "folder": "05-lily-living-room",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

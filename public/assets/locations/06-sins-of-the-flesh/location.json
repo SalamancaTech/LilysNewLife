@@ -1,0 +1,50 @@
+{
+  "id": 6,
+  "name": "“Sins of the Flesh”",
+  "subtitle": "Bar",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "6.1": {
+      "id": "6.1",
+      "name": "Bar Entrance",
+      "folder": "01-bar-entrance",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "6.2": {
+      "id": "6.2",
+      "name": "Bar Bar",
+      "folder": "02-bar-bar",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "6.3": {
+      "id": "6.3",
+      "name": "Bar Pool Table",
+      "folder": "03-bar-pool-table",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "6.4": {
+      "id": "6.4",
+      "name": "Bar Bathroom",
+      "folder": "04-bar-bathroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "6.5": {
+      "id": "6.5",
+      "name": "Bar Alley",
+      "folder": "05-bar-alley",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

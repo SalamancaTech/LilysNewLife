@@ -55,3 +55,54 @@ export interface CellDefinition {
   infoHint: string;
   interactive?: boolean;
 }
+
+export type StatusMetricKind =
+  | 'temperature'
+  | 'confidence'
+  | 'wit'
+  | 'grace'
+  | 'intimidation'
+  | 'vitality'
+  | 'nba'
+  | 'will';
+
+export type StatusBarOrientation = 'horizontal' | 'vertical';
+
+export type StatusDisplayMode = 'fraction' | 'percent' | 'degrees';
+
+export interface StatusBarState {
+  cellId: number;
+  label: string;
+  fullName: string;
+  focus: string;
+  kind: StatusMetricKind;
+  value: number;
+  max: number;
+  step: number;
+  displayMode: StatusDisplayMode;
+}
+
+export interface SubLocation {
+  id: string;
+  number: number;
+  name: string;
+  slug: string;
+  assetFolder: string;
+}
+
+export interface GameLocation {
+  id: number;
+  name: string;
+  subtitle?: string;
+  slug: string;
+  assetFolder: string;
+  subLocations: ReadonlyArray<SubLocation>;
+}
+
+export interface ActiveLocationState {
+  locationId: number;
+  subLocationId: string;
+}
+
+
+

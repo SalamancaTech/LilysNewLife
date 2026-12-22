@@ -1,0 +1,58 @@
+{
+  "id": 15,
+  "name": "“LLU - Academics”",
+  "subtitle": "Academics",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "15.1": {
+      "id": "15.1",
+      "name": "University Art Class",
+      "folder": "01-university-art-class",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "15.2": {
+      "id": "15.2",
+      "name": "University Miss McAdams Office",
+      "folder": "02-university-miss-mcadams-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "15.3": {
+      "id": "15.3",
+      "name": "University Business Class",
+      "folder": "03-university-business-class",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "15.4": {
+      "id": "15.4",
+      "name": "University Dr Jamesons Office",
+      "folder": "04-university-dr-jamesons-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "15.5": {
+      "id": "15.5",
+      "name": "University Bathroom",
+      "folder": "05-university-bathroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "15.6": {
+      "id": "15.6",
+      "name": "University Janitors Office",
+      "folder": "06-university-janitors-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

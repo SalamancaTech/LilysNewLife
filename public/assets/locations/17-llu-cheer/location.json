@@ -1,0 +1,50 @@
+{
+  "id": 17,
+  "name": "“LLU - Cheer”",
+  "subtitle": "Cheer Athletics",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "17.1": {
+      "id": "17.1",
+      "name": "Cheer Coach Bakers Office",
+      "folder": "01-cheer-coach-bakers-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "17.2": {
+      "id": "17.2",
+      "name": "Cheer Womens Locker",
+      "folder": "02-cheer-womens-locker",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "17.3": {
+      "id": "17.3",
+      "name": "Cheer Quad",
+      "folder": "03-cheer-quad",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "17.4": {
+      "id": "17.4",
+      "name": "Cheer Mat",
+      "folder": "04-cheer-mat",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "17.5": {
+      "id": "17.5",
+      "name": "Cheer Womens Shower",
+      "folder": "05-cheer-womens-shower",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

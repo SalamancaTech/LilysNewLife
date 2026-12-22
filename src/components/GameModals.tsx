@@ -1,13 +1,22 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
-import type { GameModalId, GameSettings, InfoModalContent } from '../types/game';
+import type {
+  ActiveLocationState,
+  GameModalId,
+  GameSettings,
+  InfoModalContent,
+} from '../types/game';
+import { MapModalView, SubLocationsModalView } from './LocationModals';
 import { SettingsFields } from './SettingsFields';
 
 interface GameModalsProps {
   activeModal: GameModalId | null;
   infoContent: InfoModalContent | null;
   settings: GameSettings;
+  activeLocation: ActiveLocationState;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onSelectLocation: (locationId: number, subLocationId: string) => void;
+  onSelectSubLocation: (subLocationId: string) => void;
   onOpenModal: (modal: GameModalId) => void;
   onOpenInfo: (info: InfoModalContent) => void;
   onReturnToTitle: () => void;
@@ -31,7 +40,7 @@ const LARGE_MODAL_META: Record<
     placeholder: 'Interactive world locations and travel routes will appear here.',
   },
   'sub-locations': {
-    title: 'Sub-Locations',
+    title: 'Areas',
     placeholder: 'Local rooms and points of interest will appear here.',
   },
 };
@@ -40,7 +49,10 @@ export function GameModals({
   activeModal,
   infoContent,
   settings,
+  activeLocation,
   onUpdateSettings,
+  onSelectLocation,
+  onSelectSubLocation,
   onOpenModal,
   onOpenInfo,
   onReturnToTitle,
@@ -173,7 +185,7 @@ export function GameModals({
       )}
 
       {isLargePanel && (
-        <div className="gel-panel relative flex h-[82dvh] w-full max-w-4xl flex-col gap-4 rounded-2xl p-6 sm:p-8">
+        <div className="gel-panel relative flex h-[84dvh] w-full max-w-4xl flex-col gap-4 rounded-2xl p-5 sm:p-7">
           <button
             type="button"
             onClick={onClose}
@@ -183,21 +195,34 @@ export function GameModals({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
 
-          <h2 className="gel-title text-center text-3xl">
+          <h2 className="gel-title text-center text-2xl sm:text-3xl">
             {LARGE_MODAL_META[activeModal].title}
           </h2>
 
-          <div className="cell-scroll flex flex-1 min-h-0 items-center justify-center overflow-y-auto rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-6 text-center">
-            <p className="max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
-              {LARGE_MODAL_META[activeModal].placeholder}
-            </p>
-          </div>
+          {activeModal === 'map' ? (
+            <MapModalView
+              activeLocation={activeLocation}
+              onSelectLocation={onSelectLocation}
+            />
+          ) : activeModal === 'sub-locations' ? (
+            <SubLocationsModalView
+              activeLocation={activeLocation}
+              onSelectSubLocation={onSelectSubLocation}
+              onOpenFullMap={() => onOpenModal('map')}
+            />
+          ) : (
+            <div className="cell-scroll flex flex-1 min-h-0 items-center justify-center overflow-y-auto rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-6 text-center">
+              <p className="max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
+                {LARGE_MODAL_META[activeModal].placeholder}
+              </p>
+            </div>
+          )}
 
           <div className="flex justify-center">
             <button
               type="button"
               onClick={onClose}
-              className="gel-btn min-w-36 rounded-xl px-6 py-2.5 text-base cursor-pointer"
+              className="gel-btn min-w-36 rounded-xl px-6 py-2 text-sm cursor-pointer sm:text-base"
             >
               Close
             </button>

@@ -1,0 +1,42 @@
+{
+  "id": 14,
+  "name": "“Flick's Flixx”",
+  "subtitle": "Theater",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "14.1": {
+      "id": "14.1",
+      "name": "Theater Lobby",
+      "folder": "01-theater-lobby",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "14.2": {
+      "id": "14.2",
+      "name": "Theater Theater",
+      "folder": "02-theater-theater",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "14.3": {
+      "id": "14.3",
+      "name": "Theater Projection Room",
+      "folder": "03-theater-projection-room",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "14.4": {
+      "id": "14.4",
+      "name": "Theater Dumpster",
+      "folder": "04-theater-dumpster",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

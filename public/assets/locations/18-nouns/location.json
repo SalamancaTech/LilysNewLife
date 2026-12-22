@@ -1,0 +1,50 @@
+{
+  "id": 18,
+  "name": "“Nouns”",
+  "subtitle": "General Store",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "18.1": {
+      "id": "18.1",
+      "name": "Store Break Room",
+      "folder": "01-store-break-room",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "18.2": {
+      "id": "18.2",
+      "name": "Store Managers Office",
+      "folder": "02-store-managers-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "18.3": {
+      "id": "18.3",
+      "name": "Store Registers",
+      "folder": "03-store-registers",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "18.4": {
+      "id": "18.4",
+      "name": "Store Shelves",
+      "folder": "04-store-shelves",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "18.5": {
+      "id": "18.5",
+      "name": "Store Stock Room",
+      "folder": "05-store-stock-room",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

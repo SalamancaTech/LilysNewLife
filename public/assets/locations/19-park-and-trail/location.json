@@ -1,0 +1,74 @@
+{
+  "id": 19,
+  "name": "“Park & Trail”",
+  "subtitle": "Public Park with Trail",
+  "defaultTemperature": 70,
+  "indoor": false,
+  "mapImage": "",
+  "subLocations": {
+    "19.1": {
+      "id": "19.1",
+      "name": "Park Ranger Cabin",
+      "folder": "01-park-ranger-cabin",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "19.2": {
+      "id": "19.2",
+      "name": "Park Park",
+      "folder": "02-park-park",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "19.3": {
+      "id": "19.3",
+      "name": "Park Restrooms",
+      "folder": "03-park-restrooms",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "19.4": {
+      "id": "19.4",
+      "name": "Park Light Trail",
+      "folder": "04-park-light-trail",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "19.5": {
+      "id": "19.5",
+      "name": "Park Deep Trail",
+      "folder": "05-park-deep-trail",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "19.6": {
+      "id": "19.6",
+      "name": "Park Cabin Main",
+      "folder": "06-park-cabin-main",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "19.7": {
+      "id": "19.7",
+      "name": "Park Cabin Bedroom",
+      "folder": "07-park-cabin-bedroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "19.8": {
+      "id": "19.8",
+      "name": "Park Viewpoint",
+      "folder": "08-park-viewpoint",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

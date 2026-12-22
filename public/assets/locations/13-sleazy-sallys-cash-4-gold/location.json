@@ -1,0 +1,26 @@
+{
+  "id": 13,
+  "name": "“Sleazy Sally's Cash 4 Gold”",
+  "subtitle": "Pawn Shop",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "13.1": {
+      "id": "13.1",
+      "name": "Pawn Counter",
+      "folder": "01-pawn-counter",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "13.2": {
+      "id": "13.2",
+      "name": "Pawn Back Office",
+      "folder": "02-pawn-back-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

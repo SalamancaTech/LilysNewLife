@@ -1,0 +1,42 @@
+{
+  "id": 16,
+  "name": "“LLU - Wrestling”",
+  "subtitle": "Wrestling Athletics",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "16.1": {
+      "id": "16.1",
+      "name": "Wrestling Coach Madelines Office",
+      "folder": "01-wrestling-coach-madelines-office",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "16.2": {
+      "id": "16.2",
+      "name": "Wrestling Mens Locker",
+      "folder": "02-wrestling-mens-locker",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "16.3": {
+      "id": "16.3",
+      "name": "Wrestling Mats",
+      "folder": "03-wrestling-mats",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "16.4": {
+      "id": "16.4",
+      "name": "Wrestling Mens Showers",
+      "folder": "04-wrestling-mens-showers",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}

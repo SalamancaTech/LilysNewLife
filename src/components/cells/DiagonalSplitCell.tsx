@@ -2,16 +2,22 @@ import { Compass, Map } from 'lucide-react';
 import { GAME_CELLS } from '../../data/gameConfig';
 
 interface DiagonalSplitCellProps {
+  currentLocationName: string;
+  currentSubLocationName: string;
+  areaCount: number;
   onOpenMap: () => void;
   onOpenSubLocations: () => void;
 }
 
 /**
- * Self-contained diagonal split wrapper for Cell 18 (Map) and Cell 19 (Sub-Locations).
+ * Self-contained diagonal split wrapper for Cell 18 (Map) and Cell 19 (Areas).
  * Each triangle is an independent interactive button with safe inset content anchors
  * and a crisp hairline SVG diagonal divider.
  */
 export function DiagonalSplitCell({
+  currentLocationName,
+  currentSubLocationName,
+  areaCount,
   onOpenMap,
   onOpenSubLocations,
 }: DiagonalSplitCellProps) {
@@ -26,7 +32,8 @@ export function DiagonalSplitCell({
         onClick={onOpenMap}
         data-cell-id={mapCell.id}
         data-cell-slot={mapCell.slot}
-        aria-label={`Cell ${mapCell.id}: ${mapCell.label}`}
+        aria-label={`Cell ${mapCell.id}: Map. Currently at ${currentLocationName}`}
+        title={`Map · Currently at ${currentLocationName}`}
         className="clip-diag-top-left gel-cell-interactive absolute inset-0 flex h-full w-full cursor-pointer items-start justify-start p-2.5 text-left"
       >
         <div data-cell-layer="visual" aria-hidden="true" className="pointer-events-none absolute inset-0" />
@@ -44,13 +51,14 @@ export function DiagonalSplitCell({
         </div>
       </button>
 
-      {/* Cell 19: Bottom-Right Triangle (Sub-Locations) */}
+      {/* Cell 19: Bottom-Right Triangle (Areas / Sub-Locations) */}
       <button
         type="button"
         onClick={onOpenSubLocations}
         data-cell-id={subLocCell.id}
         data-cell-slot={subLocCell.slot}
-        aria-label={`Cell ${subLocCell.id}: ${subLocCell.label}`}
+        aria-label={`Cell ${subLocCell.id}: Areas in ${currentLocationName}. Currently in ${currentSubLocationName}`}
+        title={`Areas (${areaCount}) · ${currentSubLocationName}`}
         className="clip-diag-bottom-right gel-cell-interactive absolute inset-0 flex h-full w-full cursor-pointer items-end justify-end p-2.5 text-right"
       >
         <div data-cell-layer="visual" aria-hidden="true" className="pointer-events-none absolute inset-0" />

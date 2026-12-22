@@ -1,0 +1,34 @@
+{
+  "id": 2,
+  "name": "Mitch's Residence",
+  "subtitle": "",
+  "defaultTemperature": 70,
+  "indoor": true,
+  "mapImage": "",
+  "subLocations": {
+    "2.1": {
+      "id": "2.1",
+      "name": "Mitch Kitchen",
+      "folder": "01-mitch-kitchen",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "2.2": {
+      "id": "2.2",
+      "name": "Mitch Living Room",
+      "folder": "02-mitch-living-room",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    },
+    "2.3": {
+      "id": "2.3",
+      "name": "Mitch Bedroom",
+      "folder": "03-mitch-bedroom",
+      "temperature": 70,
+      "image": "",
+      "notes": ""
+    }
+  }
+}
