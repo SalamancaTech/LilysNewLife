@@ -209,12 +209,28 @@ export type ClothingCategory =
   | 'shoes'
   | 'accessories';
 
+export type ClothingLayeringMode = 'slot' | 'overlay' | 'replaces_top' | 'replaces_set';
+
 export interface ClothingItem {
   id: string;
   name: string;
   category: ClothingCategory;
+  /** Relative path under public/ (e.g. 'assets/character/outfit-layers/tops/item_top_tank') */
+  assetFolder: string;
+  tier?: string;
+  layering?: ClothingLayeringMode;
+  tags?: ReadonlyArray<string>;
+  exposure?: number;
+  insulation?: number;
+  heatStress?: number;
+  support?: number;
+  mobility?: number;
+  graceReq?: number;
+  noise?: number;
+  coverage?: number;
+  vplRisk?: string;
   description?: string;
-  /** Optional PNG filename inside public/assets/character/outfit-layers/<category>/ */
+  /** Optional PNG filename inside public/<assetFolder>/ */
   layerImage?: string;
 }
 

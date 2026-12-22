@@ -3,13 +3,14 @@ import {
   ChevronDown,
   MinusCircle,
   PlusCircle,
+  Search,
   Shirt,
   UserRound,
+  X,
 } from 'lucide-react';
 import { LILY_PORTRAIT_SRC } from '../../data/gameConfig';
 import {
   CLOTHING_CATEGORIES,
-  getClothingCategoryMeta,
   getClothingItemById,
   getClothingLayerUrl,
 } from '../../data/wardrobe';
@@ -24,11 +25,78 @@ interface CharacterPortraitCellProps {
 
 type Cell12Mode = 'portrait' | 'inventory';
 
+type InventoryGroupId =
+  | 'clothing'
+  | 'snacks'
+  | 'trinkets'
+  | 'weapons'
+  | 'quest-items'
+  | 'misc';
+
+interface PlaceholderInventoryGroup {
+  id: Exclude<InventoryGroupId, 'clothing'>;
+  label: string;
+  emptyMessage: string;
+}
+
+const EXTRA_INVENTORY_GROUPS: ReadonlyArray<PlaceholderInventoryGroup> = [
+  {
+    id: 'snacks',
+    label: 'Snacks',
+    emptyMessage: 'No snacks in inventory yet.',
+  },
+  {
+    id: 'trinkets',
+    label: 'Trinkets',
+    emptyMessage: 'No trinkets in inventory yet.',
+  },
+  {
+    id: 'weapons',
+    label: 'Weapons',
+    emptyMessage: 'No weapons in inventory yet.',
+  },
+  {
+    id: 'quest-items',
+    label: 'Quest Items',
+    emptyMessage: 'No quest items in inventory yet.',
+  },
+  {
+    id: 'misc',
+    label: 'Misc.',
+    emptyMessage: 'No miscellaneous items in inventory yet.',
+  },
+];
+
+function formatItemTooltip(item: ClothingItem): string {
+  const parts: string[] = [item.name];
+  if (item.tier) {
+    parts.push(`Tier: ${item.tier}`);
+  }
+  const stats: string[] = [];
+  if (typeof item.exposure === 'number') stats.push(`Exposure ${item.exposure}%`);
+  if (typeof item.insulation === 'number') stats.push(`Insulation ${item.insulation}`);
+  if (typeof item.heatStress === 'number') stats.push(`Heat Stress ${item.heatStress}`);
+  if (typeof item.support === 'number') stats.push(`Support ${item.support}/10`);
+  if (typeof item.coverage === 'number') stats.push(`Coverage ${item.coverage}%`);
+  if (item.vplRisk) stats.push(`VPL Risk ${item.vplRisk}`);
+  if (typeof item.mobility === 'number') stats.push(`Mobility ${item.mobility}/10`);
+  if (typeof item.graceReq === 'number') stats.push(`Grace Req ${item.graceReq}`);
+  if (typeof item.noise === 'number') stats.push(`Noise ${item.noise}/10`);
+  if (stats.length > 0) {
+    parts.push(stats.join(' · '));
+  }
+  if (item.description) {
+    parts.push(item.description);
+  }
+  return parts.join('\n');
+}
+
 /**
- * Cell 12: Character Profile <-> Clothing Inventory toggle.
- * - Profile mode gives full height to Lily's portrait and future outfit layer PNGs.
- * - Inventory mode provides two expandable categories ("Current Outfit" and "Inventory")
- *   from which clothing can be either worn/added or removed.
+ * Cell 12: Character Profile <-> Clothing & General Inventory toggle.
+ * - Profile mode gives full height to Lily's portrait and outfit layer PNGs.
+ * - Inventory mode provides collapsible "Current Outfit" and "Inventory" sections,
+ *   all collapsed by default until expanded, organized for Clothing plus future
+ *   Snacks, Trinkets, Weapons, Quest Items, and Misc. categories.
  */
 export function CharacterPortraitCell({
   wardrobe,
@@ -36,10 +104,30 @@ export function CharacterPortraitCell({
   onUnequipSlot,
 }: CharacterPortraitCellProps) {
   const [mode, setMode] = useState<Cell12Mode>('portrait');
-  const [outfitOpen, setOutfitOpen] = useState(true);
-  const [inventoryOpen, setInventoryOpen] = useState(true);
+  const [outfitOpen, setOutfitOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<InventoryGroupId, boolean>>({
+    clothing: false,
+    snacks: false,
+    trinkets: false,
+    weapons: false,
+    'quest-items': false,
+    misc: false,
+  });
+  const [openClothingCategories, setOpenClothingCategories] = useState<
+    Record<ClothingCategory, boolean>
+  >({
+    jackets: false,
+    dresses: false,
+    tops: false,
+    bottoms: false,
+    bras: false,
+    panties: false,
+    shoes: false,
+    accessories: false,
+  });
   const [pickerCategory, setPickerCategory] = useState<ClothingCategory | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState<'all' | ClothingCategory>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [portraitFailed, setPortraitFailed] = useState(false);
 
   const { displayed: displayedMode, phase: swapPhase } = useStagedSwap(
@@ -48,6 +136,17 @@ export function CharacterPortraitCell({
     120,
     220
   );
+
+  const toggleGroup = (groupId: InventoryGroupId) => {
+    setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
+
+  const toggleClothingCategory = (category: ClothingCategory) => {
+    setOpenClothingCategories((prev) => ({
+      ...prev,
+      [category]: !prev[category],
+    }));
+  };
 
   const equippedEntries = useMemo(
     () =>
@@ -101,25 +200,58 @@ export function CharacterPortraitCell({
     return map;
   }, [wardrobe.inventoryIds]);
 
-  // All owned items (currently worn + stored) so users can Wear or Remove directly from Inventory
-  const allOwnedItems = useMemo(() => {
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isSearching = normalizedQuery.length > 0;
+
+  // All owned clothing items grouped by clothing category (and filtered by search if active)
+  const ownedClothingByCategory = useMemo(() => {
     const combinedIds = Array.from(
       new Set([
         ...Object.values(wardrobe.equipped).filter((id): id is string => Boolean(id)),
         ...wardrobe.inventoryIds,
       ])
     );
-    return combinedIds
-      .map((id) => getClothingItemById(id))
-      .filter((item): item is ClothingItem => item !== null)
-      .filter((item) => categoryFilter === 'all' || item.category === categoryFilter);
-  }, [wardrobe.equipped, wardrobe.inventoryIds, categoryFilter]);
+
+    const map: Record<ClothingCategory, ClothingItem[]> = {
+      jackets: [],
+      dresses: [],
+      tops: [],
+      bottoms: [],
+      bras: [],
+      panties: [],
+      shoes: [],
+      accessories: [],
+    };
+
+    for (const id of combinedIds) {
+      const item = getClothingItemById(id);
+      if (!item) continue;
+      if (normalizedQuery) {
+        const haystack = [item.name, item.tier ?? '', ...(item.tags ?? [])]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(normalizedQuery)) continue;
+      }
+      map[item.category].push(item);
+    }
+
+    return map;
+  }, [wardrobe.equipped, wardrobe.inventoryIds, normalizedQuery]);
+
+  const totalClothingCount = useMemo(
+    () =>
+      CLOTHING_CATEGORIES.reduce(
+        (sum, cat) => sum + ownedClothingByCategory[cat.id].length,
+        0
+      ),
+    [ownedClothingByCategory]
+  );
 
   return (
     <section
       data-cell-id={12}
       data-cell-slot="portrait"
-      aria-label="Cell 12: Character Profile and Clothing Inventory"
+      aria-label="Cell 12: Character Profile and Inventory"
       className="game-cell relative flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden p-2.5"
     >
       {/* Header Row: Cell Index + Profile/Inventory Toggle */}
@@ -138,7 +270,7 @@ export function CharacterPortraitCell({
 
         <div
           role="tablist"
-          aria-label="Toggle character profile and clothing inventory"
+          aria-label="Toggle character profile and inventory"
           className="inline-flex shrink-0 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-0.5"
         >
           <button
@@ -211,9 +343,9 @@ export function CharacterPortraitCell({
             })}
           </div>
         ) : (
-          /* INVENTORY VIEW — Two Expandable Categories: Current Outfit & Inventory */
+          /* INVENTORY VIEW — Collapsible Sections (collapsed by default) */
           <div className="cell-scroll flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto pr-0.5">
-            {/* Expandable Category 1: Current Outfit */}
+            {/* Expandable Section 1: Current Outfit */}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
               <button
                 type="button"
@@ -244,6 +376,7 @@ export function CharacterPortraitCell({
                     return (
                       <div
                         key={category.id}
+                        title={item ? formatItemTooltip(item) : undefined}
                         className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-2.5 py-1.5"
                       >
                         <div className="flex items-center justify-between gap-1.5">
@@ -258,7 +391,7 @@ export function CharacterPortraitCell({
                                   : 'italic text-[var(--ink-muted)] opacity-70'
                               }`}
                             >
-                              {item ? item.name : 'Empty'}
+                              {item ? item.name : category.emptyLabel}
                             </div>
                           </div>
 
@@ -271,7 +404,7 @@ export function CharacterPortraitCell({
                                     cur === category.id ? null : category.id
                                   )
                                 }
-                                title={`Choose a ${category.label.toLowerCase()} from inventory`}
+                                title={`Choose ${category.label.toLowerCase()} from inventory`}
                                 className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-[var(--accent-primary)] bg-[var(--surface-control)] px-1.5 py-1 text-[10px] font-bold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-cell-hover)]"
                               >
                                 <PlusCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -298,11 +431,12 @@ export function CharacterPortraitCell({
 
                         {/* Inline Add/Swap Picker for this clothing slot */}
                         {isPickerOpen && availableStored.length > 0 && (
-                          <div className="mt-1.5 flex flex-col gap-1 border-t border-[var(--border-subtle)] pt-1.5">
+                          <div className="cell-scroll mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto border-t border-[var(--border-subtle)] pt-1.5 pr-0.5">
                             {availableStored.map((candidate) => (
                               <button
                                 key={candidate.id}
                                 type="button"
+                                title={formatItemTooltip(candidate)}
                                 onClick={() => {
                                   onEquipItem(candidate.id);
                                   setPickerCategory(null);
@@ -324,7 +458,7 @@ export function CharacterPortraitCell({
               )}
             </div>
 
-            {/* Expandable Category 2: Inventory (Wear or Remove any owned article) */}
+            {/* Expandable Section 2: Inventory (Organized by Collapsible Categories) */}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
               <button
                 type="button"
@@ -336,7 +470,7 @@ export function CharacterPortraitCell({
                   Inventory
                 </span>
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-[var(--ink-muted)]">
-                  <span>{allOwnedItems.length}</span>
+                  <span>{totalClothingCount}</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 transition-transform duration-200 ${
                       inventoryOpen ? 'rotate-180' : ''
@@ -347,90 +481,200 @@ export function CharacterPortraitCell({
               </button>
 
               {inventoryOpen && (
-                <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] p-2">
-                  {/* Compact Category Filter Strip */}
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setCategoryFilter('all')}
-                      className={`cursor-pointer rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
-                        categoryFilter === 'all'
-                          ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      All
-                    </button>
-                    {CLOTHING_CATEGORIES.map((cat) => (
+                <div className="flex flex-col gap-1.5 border-t border-[var(--border-subtle)] p-2">
+                  {/* Compact Search Input */}
+                  <div className="relative flex items-center">
+                    <Search
+                      className="pointer-events-none absolute left-2 h-3 w-3 text-[var(--ink-muted)]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search items or tags..."
+                      aria-label="Search inventory"
+                      className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] py-1 pl-6 pr-6 text-[11px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                    {searchQuery && (
                       <button
-                        key={cat.id}
                         type="button"
-                        onClick={() => setCategoryFilter(cat.id)}
-                        className={`cursor-pointer rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
-                          categoryFilter === cat.id
-                            ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                        }`}
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear inventory search"
+                        className="absolute right-1.5 cursor-pointer rounded p-0.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                       >
-                        {cat.pluralLabel}
+                        <X className="h-3 w-3" aria-hidden="true" />
                       </button>
-                    ))}
+                    )}
                   </div>
 
-                  {allOwnedItems.length > 0 ? (
-                    <div className="flex flex-col gap-1">
-                      {allOwnedItems.map((item) => {
-                        const catMeta = getClothingCategoryMeta(item.category);
-                        const isWorn = wornItemIds.has(item.id);
-                        return (
-                          <div
-                            key={item.id}
-                            className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
-                              isWorn
-                                ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)]'
-                                : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] hover:border-[var(--accent-primary)]'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate text-xs font-semibold">
-                                {item.name}
-                              </div>
-                              <div className="truncate text-[10px] text-[var(--ink-muted)]">
-                                {catMeta.label}
-                                {isWorn ? ' · Wearing' : ' · Stored'}
-                              </div>
-                            </div>
+                  {/* Inventory Group: Clothing (Collapsible, with Collapsible Sub-Categories) */}
+                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-cell)]">
+                    <button
+                      type="button"
+                      aria-expanded={isSearching || openGroups.clothing}
+                      onClick={() => toggleGroup('clothing')}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--surface-cell-hover)]"
+                    >
+                      <span className="text-[11px] font-bold text-[var(--ink-primary)]">
+                        Clothing
+                      </span>
+                      <span className="flex items-center gap-1 text-[10px] font-semibold tabular-nums text-[var(--ink-muted)]">
+                        <span>{totalClothingCount}</span>
+                        <ChevronDown
+                          className={`h-3 w-3 transition-transform duration-200 ${
+                            isSearching || openGroups.clothing ? 'rotate-180' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </button>
 
-                            {isWorn ? (
+                    {(isSearching || openGroups.clothing) && (
+                      <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] p-1.5">
+                        {CLOTHING_CATEGORIES.map((cat) => {
+                          const items = ownedClothingByCategory[cat.id];
+                          if (isSearching && items.length === 0) return null;
+                          const isCategoryOpen =
+                            isSearching || openClothingCategories[cat.id];
+
+                          return (
+                            <div
+                              key={cat.id}
+                              className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-slot)]"
+                            >
                               <button
                                 type="button"
-                                onClick={() => onUnequipSlot(item.category)}
-                                title={`Remove ${item.name}`}
-                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-control)] px-2 py-1 text-[10px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
+                                aria-expanded={isCategoryOpen}
+                                onClick={() => toggleClothingCategory(cat.id)}
+                                className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-1.5 text-left transition-colors hover:bg-[var(--surface-cell-hover)]"
                               >
-                                <MinusCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                <span>Remove</span>
+                                <span className="text-[11px] font-semibold text-[var(--ink-primary)]">
+                                  {cat.pluralLabel}
+                                </span>
+                                <span className="flex items-center gap-1 text-[10px] font-semibold tabular-nums text-[var(--ink-muted)]">
+                                  <span>{items.length}</span>
+                                  <ChevronDown
+                                    className={`h-3 w-3 transition-transform duration-200 ${
+                                      isCategoryOpen ? 'rotate-180' : ''
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                </span>
                               </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => onEquipItem(item.id)}
-                                title={`Wear ${item.name}`}
-                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--accent-primary)] bg-[var(--surface-control)] px-2 py-1 text-[10px] font-bold text-[var(--ink-primary)] shadow-[var(--glow-btn)] transition-colors hover:bg-[var(--surface-cell-hover)]"
-                              >
-                                <PlusCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                <span>Add</span>
-                              </button>
-                            )}
+
+                              {isCategoryOpen && (
+                                <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] p-1.5">
+                                  {items.length > 0 ? (
+                                    items.map((item) => {
+                                      const isWorn = wornItemIds.has(item.id);
+                                      return (
+                                        <div
+                                          key={item.id}
+                                          title={formatItemTooltip(item)}
+                                          className={`flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 transition-colors ${
+                                            isWorn
+                                              ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)]'
+                                              : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] hover:border-[var(--accent-primary)]'
+                                          }`}
+                                        >
+                                          <div className="min-w-0">
+                                            <div className="truncate text-[11px] font-semibold">
+                                              {item.name}
+                                            </div>
+                                            <div className="truncate text-[10px] text-[var(--ink-muted)]">
+                                              {item.tier ? `${item.tier} · ` : ''}
+                                              {isWorn ? 'Wearing' : 'Stored'}
+                                            </div>
+                                          </div>
+
+                                          {isWorn ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => onUnequipSlot(item.category)}
+                                              title={`Remove ${item.name}`}
+                                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-control)] px-1.5 py-1 text-[10px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
+                                            >
+                                              <MinusCircle
+                                                className="h-3 w-3 shrink-0"
+                                                aria-hidden="true"
+                                              />
+                                              <span>Remove</span>
+                                            </button>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() => onEquipItem(item.id)}
+                                              title={`Wear ${item.name}`}
+                                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--accent-primary)] bg-[var(--surface-control)] px-1.5 py-1 text-[10px] font-bold text-[var(--ink-primary)] shadow-[var(--glow-btn)] transition-colors hover:bg-[var(--surface-cell-hover)]"
+                                            >
+                                              <PlusCircle
+                                                className="h-3 w-3 shrink-0"
+                                                aria-hidden="true"
+                                              />
+                                              <span>Add</span>
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    })
+                                  ) : (
+                                    <div className="rounded-md border border-dashed border-[var(--border-subtle)] px-2 py-2 text-center text-[10px] text-[var(--ink-muted)]">
+                                      No {cat.pluralLabel.toLowerCase()} stored.
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        {isSearching && totalClothingCount === 0 && (
+                          <div className="rounded-md border border-dashed border-[var(--border-subtle)] px-2 py-2.5 text-center text-[11px] text-[var(--ink-muted)]">
+                            No matching items found.
                           </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-cell)] px-2.5 py-3 text-center text-[11px] text-[var(--ink-muted)]">
-                      No items in this category.
-                    </div>
-                  )}
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Additional Future Inventory Groups (Snacks, Trinkets, Weapons, Quest Items, Misc.) */}
+                  {!isSearching &&
+                    EXTRA_INVENTORY_GROUPS.map((group) => {
+                      const isGroupOpen = openGroups[group.id];
+                      return (
+                        <div
+                          key={group.id}
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-cell)]"
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={isGroupOpen}
+                            onClick={() => toggleGroup(group.id)}
+                            className="flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--surface-cell-hover)]"
+                          >
+                            <span className="text-[11px] font-bold text-[var(--ink-primary)]">
+                              {group.label}
+                            </span>
+                            <span className="flex items-center gap-1 text-[10px] font-semibold tabular-nums text-[var(--ink-muted)]">
+                              <span>0</span>
+                              <ChevronDown
+                                className={`h-3 w-3 transition-transform duration-200 ${
+                                  isGroupOpen ? 'rotate-180' : ''
+                                }`}
+                                aria-hidden="true"
+                              />
+                            </span>
+                          </button>
+
+                          {isGroupOpen && (
+                            <div className="border-t border-[var(--border-subtle)] p-2 text-center text-[10px] italic text-[var(--ink-muted)]">
+                              {group.emptyMessage}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                 </div>
               )}
             </div>
