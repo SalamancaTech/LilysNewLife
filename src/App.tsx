@@ -71,6 +71,10 @@ import {
   readAllSaveSlots,
   saveToSlot,
 } from './utils/saveStorage';
+import {
+  generateStanceChoicesLocal,
+  type StanceMatrixSceneContext,
+} from './utils/stanceMatrixAi';
 
 interface LocationJsonData {
   defaultTemperature?: number;
@@ -736,6 +740,46 @@ export function App() {
         .filter(Boolean)
         .join(', ');
 
+      const sceneContext: StanceMatrixSceneContext = {
+        day: clock.day,
+        stageName: stage.name,
+        locationName: location.name,
+        subLocationName: subLocation.name,
+        weatherName: weatherDef.name,
+        ambientTemp: currentLocationTemp,
+        outfitSummary,
+        statsSummary,
+        nsfwEnabled: settings.nsfwEnabled,
+        npc: npc
+          ? {
+              name: npc.name,
+              role: npc.role,
+              group: npc.group,
+              subgroup: npc.subgroup,
+              scores: npcScores[npc.id] ?? npc.scores,
+            }
+          : null,
+      };
+
+      if (settings.aiProvider === 'local') {
+        const stanceDef = getStanceById(selectedStance);
+        const intentDef = getIntentById(selectedIntent);
+        if (!stanceDef || !intentDef) {
+          throw new Error('Select both a Stance and an Intent before submitting.');
+        }
+
+        const localResult = await generateStanceChoicesLocal({
+          endpoint: settings.localEndpoint,
+          model: settings.localModel,
+          stance: stanceDef,
+          intent: intentDef,
+          context: sceneContext,
+        });
+
+        setStanceMatrixResult(localResult);
+        return;
+      }
+
       const response = await fetch('/api/stance-matrix/choices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -743,27 +787,16 @@ export function App() {
           stanceId: selectedStance,
           intentId: selectedIntent,
           model: settings.aiModel,
-          context: {
-            day: clock.day,
-            stageName: stage.name,
-            locationName: location.name,
-            subLocationName: subLocation.name,
-            weatherName: weatherDef.name,
-            ambientTemp: currentLocationTemp,
-            outfitSummary,
-            statsSummary,
-            npc: npc
-              ? {
-                  name: npc.name,
-                  role: npc.role,
-                  group: npc.group,
-                  subgroup: npc.subgroup,
-                  scores: npcScores[npc.id] ?? npc.scores,
-                }
-              : null,
-          },
+          context: sceneContext,
         }),
       });
+
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'No Gemini backend server detected on this host (such as GitHub Pages). Open AI Settings and switch to Local Server to connect LM Studio or Ollama.'
+        );
+      }
 
       const data = (await response.json()) as Partial<StanceMatrixResult> & {
         error?: string;
@@ -791,7 +824,11 @@ export function App() {
   }, [
     selectedStance,
     selectedIntent,
+    settings.aiProvider,
     settings.aiModel,
+    settings.localEndpoint,
+    settings.localModel,
+    settings.nsfwEnabled,
     activeLocation.locationId,
     activeLocation.subLocationId,
     clock.day,

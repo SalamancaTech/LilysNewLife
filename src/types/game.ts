@@ -8,12 +8,17 @@ export type FontFamilyValue =
 
 export type FontSizeValue = '14px' | '16px' | '20px' | '24px';
 
+export type AiProviderId = 'local' | 'gemini';
+
 export type AiModelId = 'gemini-helium' | 'gemini-3.5-flash-lite';
 
 export interface GameSettings {
   fontFamily: FontFamilyValue;
   fontSize: FontSizeValue;
+  aiProvider: AiProviderId;
   aiModel: AiModelId;
+  localEndpoint: string;
+  localModel: string;
   nsfwEnabled: boolean;
   devMode: boolean;
   cheatMode: boolean;
@@ -27,6 +32,7 @@ export interface ClockStage {
 export type GameModalId =
   | 'pause'
   | 'pause-settings'
+  | 'pause-ai-settings'
   | 'finances'
   | 'characters'
   | 'map'

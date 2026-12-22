@@ -16,6 +16,7 @@ import type {
   WardrobeState,
 } from '../types/game';
 import { usePresenceTransition } from '../utils/usePresenceTransition';
+import { AiSettingsPanel } from './AiSettingsPanel';
 import { CharactersModalView } from './CharactersModalView';
 import { ClosetModalView } from './ClosetModalView';
 import { FinancesModalView } from './FinancesModalView';
@@ -222,6 +223,14 @@ export function GameModals({
 
           <button
             type="button"
+            onClick={() => onOpenModal('pause-ai-settings')}
+            className="gel-btn rounded-xl px-5 py-2.5 text-base cursor-pointer"
+          >
+            AI Settings
+          </button>
+
+          <button
+            type="button"
             onClick={onReturnToTitle}
             className="gel-btn rounded-xl px-5 py-2.5 text-base cursor-pointer"
           >
@@ -255,6 +264,38 @@ export function GameModals({
           <h2 className="gel-title text-center text-3xl">Settings</h2>
 
           <SettingsFields
+            idPrefix="pause"
+            settings={settings}
+            onChange={onUpdateSettings}
+          />
+
+          <button
+            type="button"
+            onClick={() => onOpenModal('pause')}
+            className="gel-btn mt-2 rounded-xl px-5 py-2.5 text-base cursor-pointer"
+          >
+            Back
+          </button>
+        </div>
+      )}
+
+      {currentModal === 'pause-ai-settings' && (
+        <div
+          data-state={phase}
+          className="modal-panel-transition gel-panel relative flex max-h-[88dvh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-2xl p-6 sm:p-8"
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close AI settings"
+            className="absolute top-4 right-4 rounded-lg p-1.5 opacity-75 transition-opacity hover:opacity-100 cursor-pointer"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+
+          <h2 className="gel-title text-center text-3xl">AI Settings</h2>
+
+          <AiSettingsPanel
             idPrefix="pause"
             settings={settings}
             onChange={onUpdateSettings}

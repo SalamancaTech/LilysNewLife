@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Sparkles, User } from 'lucide-react';
-import { AI_MODEL_OPTIONS, LILY_PORTRAIT_SRC } from '../data/gameConfig';
-import type { AiModelId, GameSettings, InfoModalContent } from '../types/game';
+import { User } from 'lucide-react';
+import { LILY_PORTRAIT_SRC } from '../data/gameConfig';
+import type { GameSettings, InfoModalContent } from '../types/game';
+import { AiSettingsPanel } from './AiSettingsPanel';
 import { SettingsFields } from './SettingsFields';
 
 interface TitleScreenProps {
@@ -28,10 +29,6 @@ export function TitleScreen({
   const [panelView, setPanelView] = useState<TitlePanelView>('menu');
   const [portraitFailed, setPortraitFailed] = useState(false);
 
-  const selectedModelMeta =
-    AI_MODEL_OPTIONS.find((opt) => opt.value === settings.aiModel) ??
-    AI_MODEL_OPTIONS[0];
-
   return (
     <main className="relative z-10 flex min-h-dvh w-full items-center justify-center p-4 sm:p-6 lg:p-8">
       <div className="flex w-full max-w-[1400px] flex-col items-center justify-between gap-6 lg:flex-row lg:gap-8">
@@ -55,7 +52,13 @@ export function TitleScreen({
 
         {/* Right Side: Main Menu / Settings / AI Settings Panel */}
         <div className="flex w-full flex-1 justify-center lg:justify-end">
-          <div className="gel-panel w-full max-w-[450px] rounded-2xl p-6 sm:p-8 lg:p-10">
+          <div
+            className={`gel-panel w-full rounded-2xl p-6 sm:p-8 ${
+              panelView === 'ai-settings'
+                ? 'max-h-[88dvh] max-w-[540px] overflow-y-auto lg:p-8'
+                : 'max-w-[450px] lg:p-10'
+            }`}
+          >
             {panelView === 'menu' && (
               <div className="text-right">
                 <h1 className="gel-title mb-2 text-4xl tracking-wide sm:text-5xl">
@@ -166,40 +169,17 @@ export function TitleScreen({
 
             {panelView === 'ai-settings' && (
               <div>
-                <h2 className="gel-title mb-6 text-right text-3xl sm:text-4xl">
+                <h2 className="gel-title mb-5 text-right text-3xl sm:text-4xl">
                   AI Settings
                 </h2>
 
-                <div className="flex flex-col gap-4 text-left">
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="title-ai-model-select"
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--ink-secondary)]"
-                    >
-                      <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Dialogue &amp; Choice Model</span>
-                    </label>
-                    <select
-                      id="title-ai-model-select"
-                      value={settings.aiModel}
-                      onChange={(e) =>
-                        onUpdateSettings({ aiModel: e.target.value as AiModelId })
-                      }
-                      className="gel-control w-full cursor-pointer rounded-lg px-3 py-2 text-sm outline-none"
-                    >
-                      {AI_MODEL_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
-                      {selectedModelMeta.summary}
-                    </p>
-                  </div>
-                </div>
+                <AiSettingsPanel
+                  idPrefix="title"
+                  settings={settings}
+                  onChange={onUpdateSettings}
+                />
 
-                <div className="mt-7 flex justify-end">
+                <div className="mt-6 flex justify-end">
                   <button
                     type="button"
                     onClick={() => setPanelView('menu')}

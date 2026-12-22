@@ -16,11 +16,40 @@ export const CLOCK_ASSET_BASE = assetUrl('assets/clock/');
 export const DEFAULT_SETTINGS: GameSettings = {
   fontFamily: "'Hachi Maru Pop', cursive",
   fontSize: '16px',
+  aiProvider: 'gemini',
   aiModel: 'gemini-helium',
+  localEndpoint: 'http://localhost:1234/v1',
+  localModel: '',
   nsfwEnabled: false,
   devMode: false,
   cheatMode: false,
 };
+
+export const LOCAL_SERVER_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  endpoint: string;
+  note: string;
+}> = [
+  {
+    id: 'lm-studio',
+    label: 'LM Studio',
+    endpoint: 'http://localhost:1234/v1',
+    note: 'Default LM Studio Local Server (port 1234)',
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama',
+    endpoint: 'http://localhost:11434/v1',
+    note: 'Ollama OpenAI-compatible API (port 11434)',
+  },
+  {
+    id: 'koboldcpp',
+    label: 'KoboldCpp',
+    endpoint: 'http://localhost:5001/v1',
+    note: 'KoboldCpp OpenAI-compatible API (port 5001)',
+  },
+];
 
 export const AI_MODEL_OPTIONS: ReadonlyArray<{
   value: AiModelId;
