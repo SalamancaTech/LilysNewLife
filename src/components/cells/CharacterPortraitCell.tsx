@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ChevronDown,
   DoorOpen,
   MinusCircle,
@@ -8,20 +9,29 @@ import {
   Search,
   Shirt,
   Sparkles,
+  Thermometer,
   UserRound,
   X,
 } from 'lucide-react';
 import { LILY_PORTRAIT_SRC } from '../../data/gameConfig';
+import { getActiveOutfitModifierLabels } from '../../data/outfitEffects';
 import {
   CLOTHING_CATEGORIES,
   getClothingItemById,
   getClothingLayerUrl,
 } from '../../data/wardrobe';
-import type { ClothingCategory, ClothingItem, WardrobeState } from '../../types/game';
+import type {
+  ClothingCategory,
+  ClothingItem,
+  OutfitEvaluation,
+  ThermalComfortStatus,
+  WardrobeState,
+} from '../../types/game';
 import { useStagedSwap } from '../../utils/usePresenceTransition';
 
 interface CharacterPortraitCellProps {
   wardrobe: WardrobeState;
+  outfitEvaluation: OutfitEvaluation;
   isAtLilyCloset: boolean;
   cheatMode: boolean;
   onEquipItem: (itemId: string) => void;
@@ -99,15 +109,31 @@ function formatItemTooltip(item: ClothingItem): string {
   return parts.join('\n');
 }
 
+function getThermalBadgeClass(status: ThermalComfortStatus): string {
+  switch (status) {
+    case 'freezing':
+      return 'text-sky-600 dark:text-sky-300';
+    case 'chilly':
+      return 'text-cyan-700 dark:text-cyan-300';
+    case 'comfortable':
+      return 'text-emerald-700 dark:text-emerald-300';
+    case 'warm':
+      return 'text-amber-700 dark:text-amber-300';
+    case 'overheating':
+      return 'text-rose-600 dark:text-rose-300';
+  }
+}
+
 /**
  * Cell 12: Character Profile <-> Clothing & General Inventory toggle.
  * - Profile mode gives full height to Lily's portrait and outfit layer PNGs.
- * - Inventory mode shows only clothes currently worn or carried on Lily
- *   (unworn wardrobe items live in Lily's Closet at Location 1.2 unless packed
- *   or moved via Cheat Mode).
+ * - Inventory mode shows live V7 outfit status/warnings plus only clothes
+ *   currently worn or carried on Lily (unworn wardrobe items live in Lily's
+ *   Closet at Location 1.2 unless packed or moved via Cheat Mode).
  */
 export function CharacterPortraitCell({
   wardrobe,
+  outfitEvaluation,
   isAtLilyCloset,
   cheatMode,
   onEquipItem,
@@ -117,6 +143,7 @@ export function CharacterPortraitCell({
   onReturnAllInventoryToCloset,
 }: CharacterPortraitCellProps) {
   const [mode, setMode] = useState<Cell12Mode>('portrait');
+  const [statusOpen, setStatusOpen] = useState(false);
   const [outfitOpen, setOutfitOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<InventoryGroupId, boolean>>({
@@ -261,7 +288,16 @@ export function CharacterPortraitCell({
     [onPersonClothingByCategory]
   );
 
+  const activeOutfitModifiers = useMemo(
+    () => getActiveOutfitModifierLabels(outfitEvaluation),
+    [outfitEvaluation]
+  );
+
   const canAccessCloset = isAtLilyCloset || cheatMode;
+  const warningCount = outfitEvaluation.warnings.length;
+  const hasDangerWarning = outfitEvaluation.warnings.some(
+    (w) => w.severity === 'danger'
+  );
 
   return (
     <section
@@ -361,6 +397,129 @@ export function CharacterPortraitCell({
         ) : (
           /* INVENTORY VIEW — Collapsible Sections (collapsed by default) */
           <div className="cell-scroll flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto pr-0.5">
+            {/* Expandable Section 0: Live V7 Outfit Status & Warnings */}
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
+              <button
+                type="button"
+                aria-expanded={statusOpen}
+                onClick={() => setStatusOpen((open) => !open)}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-[var(--surface-cell-hover)]"
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
+                  <Thermometer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Outfit Status</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold">
+                  <span className={getThermalBadgeClass(outfitEvaluation.thermalStatus)}>
+                    {outfitEvaluation.thermalLabel}
+                  </span>
+                  {warningCount > 0 && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 tabular-nums ${
+                        hasDangerWarning
+                          ? 'text-rose-600 dark:text-rose-300'
+                          : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{warningCount}</span>
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-[var(--ink-muted)] transition-transform duration-200 ${
+                      statusOpen ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+
+              {statusOpen && (
+                <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] p-2.5">
+                  <p className="text-[11px] leading-snug text-[var(--ink-secondary)]">
+                    {outfitEvaluation.thermalSummary}
+                  </p>
+
+                  <div className="grid grid-cols-3 gap-1 text-center text-[10px]">
+                    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-1 py-1">
+                      <div className="text-[9px] text-[var(--ink-muted)]">Insul.</div>
+                      <div className="font-bold tabular-nums">
+                        {outfitEvaluation.totalInsulation}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-1 py-1">
+                      <div className="text-[9px] text-[var(--ink-muted)]">Heat</div>
+                      <div className="font-bold tabular-nums">
+                        {outfitEvaluation.totalHeatStress}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-1 py-1">
+                      <div className="text-[9px] text-[var(--ink-muted)]">Expos.</div>
+                      <div className="font-bold tabular-nums">
+                        {outfitEvaluation.effectiveExposure}%
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-1 py-1">
+                      <div className="text-[9px] text-[var(--ink-muted)]">Support</div>
+                      <div className="font-bold tabular-nums">
+                        {outfitEvaluation.support}/10
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-1 py-1">
+                      <div className="text-[9px] text-[var(--ink-muted)]">Mobil.</div>
+                      <div className="font-bold tabular-nums">
+                        {outfitEvaluation.mobility}/10
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-1 py-1">
+                      <div className="text-[9px] text-[var(--ink-muted)]">Grace</div>
+                      <div className="font-bold tabular-nums">
+                        Req {outfitEvaluation.graceReq}
+                      </div>
+                    </div>
+                  </div>
+
+                  {activeOutfitModifiers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-[var(--border-subtle)] pt-1.5 text-[10px] font-bold tabular-nums">
+                      {activeOutfitModifiers.map((mod) => (
+                        <span
+                          key={mod.cellId}
+                          title={mod.reasons.join(', ')}
+                          className={
+                            mod.delta > 0
+                              ? 'text-emerald-600 dark:text-emerald-300'
+                              : 'text-rose-600 dark:text-rose-300'
+                          }
+                        >
+                          {mod.formatted}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {outfitEvaluation.warnings.length > 0 && (
+                    <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] pt-1.5">
+                      {outfitEvaluation.warnings.map((warning) => (
+                        <div
+                          key={warning.code}
+                          className={`rounded-md border px-2 py-1 text-[10px] leading-snug ${
+                            warning.severity === 'danger'
+                              ? 'border-rose-500/45 bg-rose-500/10 text-rose-700 dark:text-rose-200'
+                              : warning.severity === 'caution'
+                                ? 'border-amber-500/45 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                                : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] text-[var(--ink-secondary)]'
+                          }`}
+                        >
+                          <span className="font-bold">{warning.label}: </span>
+                          <span>{warning.detail}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Expandable Section 1: Current Outfit */}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
               <button

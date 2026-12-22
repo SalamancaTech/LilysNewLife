@@ -29,6 +29,8 @@ export interface StatusCellProps {
   orientation?: StatusBarOrientation;
   className?: string;
   showControls?: boolean;
+  modifierDelta?: number;
+  modifierReasons?: ReadonlyArray<string>;
   onAdjust?: (delta: number) => void;
 }
 
@@ -229,6 +231,8 @@ export function StatusCell({
   orientation = 'horizontal',
   className = '',
   showControls = false,
+  modifierDelta = 0,
+  modifierReasons,
   onAdjust,
 }: StatusCellProps) {
   const safeMax = max > 0 ? max : 100;
@@ -238,7 +242,19 @@ export function StatusCell({
   const qualitative = getQualitativeLevel(kind, percent);
   const displayName = fullName ?? label;
   const readout = formatReadout(clampedValue, safeMax, percent, displayMode);
-  const tooltipText = `Cell ${cellId} · ${displayName}: ${readout} (${qualitative})${focus ? ` — ${focus}` : ''}`;
+  const signedDelta =
+    modifierDelta !== 0
+      ? modifierDelta > 0
+        ? `+${modifierDelta}`
+        : `${modifierDelta}`
+      : null;
+  const modifierTooltip =
+    signedDelta && modifierReasons && modifierReasons.length > 0
+      ? ` | Outfit ${signedDelta} (${modifierReasons.join(', ')})`
+      : signedDelta
+        ? ` | Outfit ${signedDelta}`
+        : '';
+  const tooltipText = `Cell ${cellId} · ${displayName}: ${readout} (${qualitative})${modifierTooltip}${focus ? ` — ${focus}` : ''}`;
 
   if (orientation === 'vertical') {
     return (
@@ -398,8 +414,19 @@ export function StatusCell({
           )}
         </div>
 
-        <span className="w-9 text-right text-[11px] font-bold tabular-nums leading-none opacity-90">
-          {readout}
+        <span className="flex shrink-0 items-baseline justify-end gap-0.5 text-right text-[11px] font-bold tabular-nums leading-none opacity-90">
+          <span>{readout}</span>
+          {signedDelta && (
+            <span
+              className={`text-[9px] font-extrabold leading-none ${
+                modifierDelta > 0
+                  ? 'text-emerald-600 dark:text-emerald-300'
+                  : 'text-rose-600 dark:text-rose-300'
+              }`}
+            >
+              {signedDelta}
+            </span>
+          )}
         </span>
 
         {showControls && onAdjust && (

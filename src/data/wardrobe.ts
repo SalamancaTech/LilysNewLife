@@ -1,6 +1,7 @@
 import type {
   ClothingCategory,
   ClothingItem,
+  OutfitPreset,
   WardrobeState,
 } from '../types/game';
 import { assetUrl } from '../utils/assetUrl';
@@ -1336,6 +1337,128 @@ export function getClothingLayerUrl(item: ClothingItem): string | null {
   return `${folderUrl}/${item.layerImage.trim()}`;
 }
 
+/**
+ * Curated starter outfit presets available in Lily's Dressing Room.
+ */
+export const DEFAULT_OUTFIT_PRESETS: ReadonlyArray<OutfitPreset> = [
+  {
+    id: 'preset_daily_casual',
+    name: 'Daily Casual',
+    isDefault: true,
+    equipped: {
+      jackets: null,
+      dresses: null,
+      tops: 'item_top_tank',
+      bottoms: 'item_bot_skinny',
+      bras: 'item_und_top_basic',
+      panties: 'item_und_bot_cheeky',
+      shoes: 'item_shoes_sneakers',
+      accessories: 'item_acc_heart_pendant',
+    },
+  },
+  {
+    id: 'preset_cozy_lounge',
+    name: 'Cozy Lounge',
+    isDefault: true,
+    equipped: {
+      jackets: 'item_body_hoodie',
+      dresses: null,
+      tops: 'item_top_graphictee',
+      bottoms: 'item_bot_sweats',
+      bras: 'item_und_top_bralette',
+      panties: 'item_und_bot_boxers',
+      shoes: 'item_shoes_slippers',
+      accessories: null,
+    },
+  },
+  {
+    id: 'preset_class_work',
+    name: 'Class & Work',
+    isDefault: true,
+    equipped: {
+      jackets: null,
+      dresses: null,
+      tops: 'item_top_blouse',
+      bottoms: 'item_bot_trousers',
+      bras: 'item_und_top_basic',
+      panties: 'item_und_bot_seamless',
+      shoes: 'item_shoes_flats',
+      accessories: 'item_acc_tote',
+    },
+  },
+  {
+    id: 'preset_night_out',
+    name: 'Night Out',
+    isDefault: true,
+    equipped: {
+      jackets: null,
+      dresses: 'item_body_bodycon',
+      tops: null,
+      bottoms: null,
+      bras: 'item_und_top_pushup',
+      panties: 'item_und_bot_seamless',
+      shoes: 'item_shoes_pumps',
+      accessories: 'item_acc_choker',
+    },
+  },
+];
+
+function cloneDefaultPresets(): OutfitPreset[] {
+  return DEFAULT_OUTFIT_PRESETS.map((preset) => ({
+    ...preset,
+    equipped: { ...preset.equipped },
+  }));
+}
+
+function normalizePresets(savedPresets?: OutfitPreset[] | null): OutfitPreset[] {
+  if (!Array.isArray(savedPresets) || savedPresets.length === 0) {
+    return cloneDefaultPresets();
+  }
+
+  const sanitized: OutfitPreset[] = [];
+  const seenIds = new Set<string>();
+
+  for (const preset of savedPresets) {
+    if (!preset || typeof preset.id !== 'string' || typeof preset.name !== 'string') {
+      continue;
+    }
+    if (seenIds.has(preset.id)) continue;
+    seenIds.add(preset.id);
+
+    const cleanEquipped: Record<ClothingCategory, string | null> = {
+      jackets: null,
+      dresses: null,
+      tops: null,
+      bottoms: null,
+      bras: null,
+      panties: null,
+      shoes: null,
+      accessories: null,
+    };
+
+    for (const cat of CLOTHING_CATEGORIES) {
+      const id = preset.equipped?.[cat.id] ?? null;
+      if (id && getClothingItemById(id)) {
+        cleanEquipped[cat.id] = id;
+      }
+    }
+
+    sanitized.push({
+      id: preset.id,
+      name: preset.name.trim() || 'Saved Outfit',
+      equipped: cleanEquipped,
+      isDefault: Boolean(preset.isDefault),
+    });
+  }
+
+  // Ensure default presets always exist if missing
+  const missingDefaults = DEFAULT_OUTFIT_PRESETS.filter((d) => !seenIds.has(d.id)).map(
+    (d) => ({ ...d, equipped: { ...d.equipped } })
+  );
+
+  return [...missingDefaults, ...sanitized];
+}
+
 export function createInitialWardrobe(): WardrobeState {
   const equipped: Record<ClothingCategory, string | null> = {
     ...DEFAULT_EQUIPPED_OUTFIT,
@@ -1350,7 +1473,12 @@ export function createInitialWardrobe(): WardrobeState {
     (id) => !equippedSet.has(id)
   );
 
-  return { equipped, inventoryIds: [], closetIds };
+  return {
+    equipped,
+    inventoryIds: [],
+    closetIds,
+    presets: cloneDefaultPresets(),
+  };
 }
 
 /**
@@ -1397,6 +1525,8 @@ export function normalizeWardrobeState(
     Object.values(finalEquipped).filter((id): id is string => Boolean(id))
   );
 
+  const normalizedPresets = normalizePresets(saved.presets);
+
   // Pre-closet saves stored every unworn item in inventoryIds with no closetIds array.
   // Migrate those unworn items into Lily's Closet so Lily starts carrying only what she wears.
   if (!Array.isArray(saved.closetIds)) {
@@ -1407,6 +1537,7 @@ export function normalizeWardrobeState(
       equipped: finalEquipped,
       inventoryIds: [],
       closetIds,
+      presets: normalizedPresets,
     };
   }
 
@@ -1440,6 +1571,7 @@ export function normalizeWardrobeState(
     equipped: finalEquipped,
     inventoryIds: validInventory,
     closetIds: Array.from(new Set([...validCloset, ...newlyAddedIds])),
+    presets: normalizedPresets,
   };
 }
 
@@ -1506,6 +1638,7 @@ export function equipClothingItem(
   const baseCloset = wardrobe.closetIds.filter((id) => id !== itemId);
 
   return {
+    ...wardrobe,
     equipped: nextEquipped,
     inventoryIds: isFromCloset
       ? baseInventory
@@ -1529,6 +1662,7 @@ export function unequipClothingSlot(
   if (!currentId) return wardrobe;
 
   return {
+    ...wardrobe,
     equipped: {
       ...wardrobe.equipped,
       [category]: null,
@@ -1553,7 +1687,7 @@ export function moveClosetItemToInventory(
 ): WardrobeState {
   if (!wardrobe.closetIds.includes(itemId)) return wardrobe;
   return {
-    equipped: wardrobe.equipped,
+    ...wardrobe,
     inventoryIds: Array.from(new Set([itemId, ...wardrobe.inventoryIds])),
     closetIds: wardrobe.closetIds.filter((id) => id !== itemId),
   };
@@ -1568,7 +1702,7 @@ export function moveInventoryItemToCloset(
 ): WardrobeState {
   if (!wardrobe.inventoryIds.includes(itemId)) return wardrobe;
   return {
-    equipped: wardrobe.equipped,
+    ...wardrobe,
     inventoryIds: wardrobe.inventoryIds.filter((id) => id !== itemId),
     closetIds: Array.from(new Set([itemId, ...wardrobe.closetIds])),
   };
@@ -1582,7 +1716,7 @@ export function cheatAddAllClosetToInventory(
 ): WardrobeState {
   if (wardrobe.closetIds.length === 0) return wardrobe;
   return {
-    equipped: wardrobe.equipped,
+    ...wardrobe,
     inventoryIds: Array.from(
       new Set([...wardrobe.inventoryIds, ...wardrobe.closetIds])
     ),
@@ -1598,11 +1732,113 @@ export function returnAllInventoryToCloset(
 ): WardrobeState {
   if (wardrobe.inventoryIds.length === 0) return wardrobe;
   return {
-    equipped: wardrobe.equipped,
+    ...wardrobe,
     inventoryIds: [],
     closetIds: Array.from(
       new Set([...wardrobe.inventoryIds, ...wardrobe.closetIds])
     ),
   };
 }
+
+/**
+ * Applies a saved OutfitPreset in Lily's Closet: equips all owned pieces from
+ * the preset and hangs any previously worn items neatly back in Lily's Closet.
+ */
+export function applyOutfitPreset(
+  wardrobe: WardrobeState,
+  preset: OutfitPreset
+): WardrobeState {
+  const ownedIds = new Set<string>([
+    ...Object.values(wardrobe.equipped).filter((id): id is string => Boolean(id)),
+    ...wardrobe.inventoryIds,
+    ...wardrobe.closetIds,
+  ]);
+
+  const nextEquipped: Record<ClothingCategory, string | null> = {
+    jackets: null,
+    dresses: null,
+    tops: null,
+    bottoms: null,
+    bras: null,
+    panties: null,
+    shoes: null,
+    accessories: null,
+  };
+
+  for (const cat of CLOTHING_CATEGORIES) {
+    const candidateId = preset.equipped[cat.id];
+    if (candidateId && ownedIds.has(candidateId) && getClothingItemById(candidateId)) {
+      nextEquipped[cat.id] = candidateId;
+    }
+  }
+
+  const nextEquippedSet = new Set(
+    Object.values(nextEquipped).filter((id): id is string => Boolean(id))
+  );
+
+  // Previously worn items not in the new outfit return to Lily's Closet
+  const removedFromBody = Object.values(wardrobe.equipped).filter(
+    (id): id is string => typeof id === 'string' && !nextEquippedSet.has(id)
+  );
+
+  const nextInventory = wardrobe.inventoryIds.filter(
+    (id) => !nextEquippedSet.has(id)
+  );
+  const nextInventorySet = new Set(nextInventory);
+
+  const nextCloset = Array.from(
+    new Set([
+      ...removedFromBody.filter((id) => !nextInventorySet.has(id)),
+      ...wardrobe.closetIds.filter((id) => !nextEquippedSet.has(id)),
+    ])
+  );
+
+  return {
+    ...wardrobe,
+    equipped: nextEquipped,
+    inventoryIds: nextInventory,
+    closetIds: nextCloset,
+  };
+}
+
+/**
+ * Saves Lily's currently worn outfit as a custom named preset.
+ */
+export function saveOutfitPreset(
+  wardrobe: WardrobeState,
+  name: string
+): WardrobeState {
+  const trimmed = name.trim();
+  if (!trimmed) return wardrobe;
+
+  const existingPresets = normalizePresets(wardrobe.presets);
+  const newPreset: OutfitPreset = {
+    id: `preset-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: trimmed,
+    equipped: { ...wardrobe.equipped },
+    isDefault: false,
+  };
+
+  return {
+    ...wardrobe,
+    presets: [...existingPresets, newPreset],
+  };
+}
+
+/**
+ * Deletes a user-created custom outfit preset (default presets remain protected).
+ */
+export function deleteOutfitPreset(
+  wardrobe: WardrobeState,
+  presetId: string
+): WardrobeState {
+  const existingPresets = normalizePresets(wardrobe.presets);
+  return {
+    ...wardrobe,
+    presets: existingPresets.filter(
+      (preset) => preset.id !== presetId || preset.isDefault
+    ),
+  };
+}
+
 

@@ -27,6 +27,7 @@ import type {
   DiaryEntry,
   FinanceState,
   GameModalId,
+  OutfitEvaluation,
   StatusBarState,
   WardrobeState,
 } from '../types/game';
@@ -47,6 +48,7 @@ interface GameGridProps {
   activeLocation: ActiveLocationState;
   weather: ActiveWeatherState;
   wardrobe: WardrobeState;
+  outfitEvaluation: OutfitEvaluation;
   diaryEntries: ReadonlyArray<DiaryEntry>;
   interactingNpcId: string | null;
   isLocationIndoor: boolean;
@@ -75,6 +77,7 @@ export function GameGrid({
   activeLocation,
   weather,
   wardrobe,
+  outfitEvaluation,
   diaryEntries,
   interactingNpcId,
   isLocationIndoor,
@@ -160,6 +163,7 @@ export function GameGrid({
           {/* Cells 2–8: Core Attributes (Confidence, Wit, Grace, Intimidation, Vitality, NBA, Will) */}
           {STAT_CELL_IDS.map((cellId, index) => {
             const bar = statusBars[cellId];
+            const mod = outfitEvaluation.statModifiers[cellId];
             return (
               <StatusCell
                 key={cellId}
@@ -173,6 +177,8 @@ export function GameGrid({
                 step={bar.step}
                 displayMode={bar.displayMode}
                 showControls={devMode}
+                modifierDelta={mod?.delta ?? 0}
+                modifierReasons={mod?.reasons}
                 onAdjust={(delta) => onAdjustStatus(cellId, delta)}
                 className={`col-start-2 ${
                   index === 0
@@ -244,6 +250,7 @@ export function GameGrid({
         <div className="min-h-0 min-w-0">
           <CharacterPortraitCell
             wardrobe={wardrobe}
+            outfitEvaluation={outfitEvaluation}
             isAtLilyCloset={isAtLilyCloset}
             cheatMode={cheatMode}
             onEquipItem={onEquipClothing}

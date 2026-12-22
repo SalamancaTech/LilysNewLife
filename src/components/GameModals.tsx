@@ -8,6 +8,8 @@ import type {
   GameModalId,
   GameSettings,
   InfoModalContent,
+  OutfitEvaluation,
+  OutfitPreset,
   RelationalScoreKey,
   RelationalScores,
   SaveSlotRecord,
@@ -33,6 +35,7 @@ interface GameModalsProps {
   isCurrentLocationIndoor: boolean;
   finances: FinanceState;
   wardrobe: WardrobeState;
+  outfitEvaluation: OutfitEvaluation;
   npcScores: Record<string, RelationalScores>;
   selectedNpcId: string | null;
   saveSlots: Record<string, SaveSlotRecord>;
@@ -49,6 +52,9 @@ interface GameModalsProps {
   ) => void;
   onMoveClosetToInventory: (itemId: string) => void;
   onMoveInventoryToCloset: (itemId: string) => void;
+  onApplyOutfitPreset: (preset: OutfitPreset) => void;
+  onSaveOutfitPreset: (name: string) => void;
+  onDeleteOutfitPreset: (presetId: string) => void;
   onCheatAddAllToInventory: () => void;
   onReturnAllInventoryToCloset: () => void;
   onSaveSlot: (slotId: string, label: string) => void;
@@ -92,6 +98,7 @@ export function GameModals({
   isCurrentLocationIndoor,
   finances,
   wardrobe,
+  outfitEvaluation,
   npcScores,
   selectedNpcId,
   saveSlots,
@@ -105,6 +112,9 @@ export function GameModals({
   onUnequipClothingSlot,
   onMoveClosetToInventory,
   onMoveInventoryToCloset,
+  onApplyOutfitPreset,
+  onSaveOutfitPreset,
+  onDeleteOutfitPreset,
   onCheatAddAllToInventory,
   onReturnAllInventoryToCloset,
   onSaveSlot,
@@ -263,8 +273,12 @@ export function GameModals({
       {isLargePanel && (
         <div
           data-state={phase}
-          className={`modal-panel-transition gel-panel relative flex h-[86dvh] w-full flex-col gap-3.5 rounded-2xl p-5 sm:p-6 ${
-            currentModal === 'map' ? 'max-w-5xl' : 'max-w-4xl'
+          className={`modal-panel-transition gel-panel relative flex w-full flex-col gap-3.5 rounded-2xl p-5 sm:p-6 ${
+            currentModal === 'closet'
+              ? 'h-[90dvh] max-w-6xl'
+              : currentModal === 'map'
+                ? 'h-[86dvh] max-w-5xl'
+                : 'h-[86dvh] max-w-4xl'
           }`}
         >
           <button
@@ -316,11 +330,18 @@ export function GameModals({
           {currentModal === 'closet' && (
             <ClosetModalView
               wardrobe={wardrobe}
+              weather={weather}
+              currentLocationTemp={currentLocationTemp}
+              isCurrentLocationIndoor={isCurrentLocationIndoor}
+              outfitEvaluation={outfitEvaluation}
               cheatMode={settings.cheatMode}
               onEquipItem={onEquipClothing}
               onUnequipSlot={onUnequipClothingSlot}
               onMoveClosetToInventory={onMoveClosetToInventory}
               onMoveInventoryToCloset={onMoveInventoryToCloset}
+              onApplyPreset={onApplyOutfitPreset}
+              onSavePreset={onSaveOutfitPreset}
+              onDeletePreset={onDeleteOutfitPreset}
               onCheatAddAllToInventory={onCheatAddAllToInventory}
               onReturnAllInventoryToCloset={onReturnAllInventoryToCloset}
             />

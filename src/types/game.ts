@@ -236,12 +236,62 @@ export interface ClothingItem {
   layerImage?: string;
 }
 
+export interface OutfitPreset {
+  id: string;
+  name: string;
+  equipped: Record<ClothingCategory, string | null>;
+  isDefault?: boolean;
+}
+
 export interface WardrobeState {
   equipped: Record<ClothingCategory, string | null>;
   /** Clothing items currently carried on Lily's person (Inventory) */
   inventoryIds: string[];
   /** Clothing items stored at home in Lily's Closet (Location 1.2) */
   closetIds: string[];
+  /** Saved outfit presets for quick dressing in Lily's Closet */
+  presets?: OutfitPreset[];
+}
+
+export type ThermalComfortStatus =
+  | 'freezing'
+  | 'chilly'
+  | 'comfortable'
+  | 'warm'
+  | 'overheating';
+
+export type OutfitWarningSeverity = 'info' | 'caution' | 'danger';
+
+export interface OutfitWarning {
+  code: string;
+  label: string;
+  detail: string;
+  severity: OutfitWarningSeverity;
+}
+
+export interface OutfitStatBreakdown {
+  cellId: number;
+  delta: number;
+  reasons: string[];
+}
+
+export interface OutfitEvaluation {
+  ambientTemp: number;
+  isIndoor: boolean;
+  thermalStatus: ThermalComfortStatus;
+  thermalLabel: string;
+  thermalSummary: string;
+  totalInsulation: number;
+  totalHeatStress: number;
+  effectiveExposure: number;
+  support: number;
+  mobility: number;
+  graceReq: number;
+  noise: number;
+  isWaterproof: boolean;
+  isWetWeather: boolean;
+  warnings: OutfitWarning[];
+  statModifiers: Record<number, OutfitStatBreakdown>;
 }
 
 export type DiaryEntryCategory =

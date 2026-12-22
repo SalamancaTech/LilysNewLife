@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GameGrid } from './components/GameGrid';
 import { GameModals } from './components/GameModals';
 import { TitleScreen } from './components/TitleScreen';
@@ -11,6 +11,10 @@ import {
 import { createInitialNpcScores, INITIAL_FINANCES, INITIAL_NPCS } from './data/npcs';
 import { isNpcAtLocationAtStage } from './data/npcSchedules';
 import {
+  computeEffectiveStatusBars,
+  evaluateOutfit,
+} from './data/outfitEffects';
+import {
   applyWeatherModifiersToStatusBars,
   computeEffectiveTemperature,
   createInitialWeather,
@@ -18,14 +22,17 @@ import {
   rollMorningWeather,
 } from './data/weather';
 import {
+  applyOutfitPreset,
   cheatAddAllClosetToInventory,
   createInitialWardrobe,
+  deleteOutfitPreset,
   equipClothingItem,
   getClothingItemById,
   moveClosetItemToInventory,
   moveInventoryItemToCloset,
   normalizeWardrobeState,
   returnAllInventoryToCloset,
+  saveOutfitPreset,
   unequipClothingSlot,
 } from './data/wardrobe';
 import type {
@@ -40,6 +47,7 @@ import type {
   GameSaveSnapshot,
   GameSettings,
   InfoModalContent,
+  OutfitPreset,
   RelationalScoreKey,
   RelationalScores,
   SaveSlotRecord,
@@ -402,6 +410,22 @@ export function App() {
     setWardrobe((prev) => returnAllInventoryToCloset(prev));
   }, []);
 
+  const handleApplyOutfitPreset = useCallback(
+    (preset: OutfitPreset) => {
+      setWardrobe((prev) => applyOutfitPreset(prev, preset));
+      appendDiaryEntry('outfit', `Changed into "${preset.name}" outfit.`);
+    },
+    [appendDiaryEntry]
+  );
+
+  const handleSaveOutfitPreset = useCallback((name: string) => {
+    setWardrobe((prev) => saveOutfitPreset(prev, name));
+  }, []);
+
+  const handleDeleteOutfitPreset = useCallback((presetId: string) => {
+    setWardrobe((prev) => deleteOutfitPreset(prev, presetId));
+  }, []);
+
   const handleStartNpcInteraction = useCallback(
     (npcId: string) => {
       const npc = INITIAL_NPCS.find((n) => n.id === npcId);
@@ -585,6 +609,24 @@ export function App() {
   }, []);
 
   const canContinue = hasStartedGame || Boolean(saveSlots[AUTO_SAVE_SLOT_ID]);
+  const currentLocationTemp = statusBars[1]?.value ?? 70;
+
+  const outfitEvaluation = useMemo(
+    () =>
+      evaluateOutfit(
+        wardrobe,
+        currentLocationTemp,
+        locationClimate.indoor,
+        weather,
+        statusBars
+      ),
+    [wardrobe, currentLocationTemp, locationClimate.indoor, weather, statusBars]
+  );
+
+  const effectiveStatusBars = useMemo(
+    () => computeEffectiveStatusBars(statusBars, outfitEvaluation),
+    [statusBars, outfitEvaluation]
+  );
 
   return (
     <div className="relative min-h-dvh w-full overflow-x-hidden">
@@ -605,10 +647,11 @@ export function App() {
         <GameGrid
           day={clock.day}
           stageIndex={clock.stageIndex}
-          statusBars={statusBars}
+          statusBars={effectiveStatusBars}
           activeLocation={activeLocation}
           weather={weather}
           wardrobe={wardrobe}
+          outfitEvaluation={outfitEvaluation}
           diaryEntries={diaryEntries}
           interactingNpcId={interactingNpcId}
           isLocationIndoor={locationClimate.indoor}
@@ -636,10 +679,11 @@ export function App() {
         stageIndex={clock.stageIndex}
         activeLocation={activeLocation}
         weather={weather}
-        currentLocationTemp={statusBars[1]?.value ?? 70}
+        currentLocationTemp={currentLocationTemp}
         isCurrentLocationIndoor={locationClimate.indoor}
         finances={finances}
         wardrobe={wardrobe}
+        outfitEvaluation={outfitEvaluation}
         npcScores={npcScores}
         selectedNpcId={selectedNpcId}
         saveSlots={saveSlots}
@@ -653,6 +697,9 @@ export function App() {
         onUnequipClothingSlot={handleUnequipClothingSlot}
         onMoveClosetToInventory={handleMoveClosetToInventory}
         onMoveInventoryToCloset={handleMoveInventoryToCloset}
+        onApplyOutfitPreset={handleApplyOutfitPreset}
+        onSaveOutfitPreset={handleSaveOutfitPreset}
+        onDeleteOutfitPreset={handleDeleteOutfitPreset}
         onCheatAddAllToInventory={handleCheatAddAllToInventory}
         onReturnAllInventoryToCloset={handleReturnAllInventoryToCloset}
         onSaveSlot={handleSaveSlot}
