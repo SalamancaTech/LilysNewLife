@@ -405,13 +405,18 @@ export function App() {
   const handleStartNpcInteraction = useCallback(
     (npcId: string) => {
       const npc = INITIAL_NPCS.find((n) => n.id === npcId);
-      if (!npc) return;
+      if (!npc || interactingNpcId === npcId) return;
+      const isSwitching = Boolean(interactingNpcId);
       setInteractingNpcId(npcId);
-      appendDiaryEntry('interaction', `Stopped to talk with ${npc.name}.`, {
-        npcId,
-      });
+      appendDiaryEntry(
+        'interaction',
+        isSwitching
+          ? `Turned to talk with ${npc.name}.`
+          : `Stopped to talk with ${npc.name}.`,
+        { npcId }
+      );
     },
-    [appendDiaryEntry]
+    [interactingNpcId, appendDiaryEntry]
   );
 
   const handleEndNpcInteraction = useCallback(() => {

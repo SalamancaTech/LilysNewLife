@@ -36,6 +36,7 @@ import { ClockCell } from './cells/ClockCell';
 import { DiagonalSplitCell } from './cells/DiagonalSplitCell';
 import { DiaryAndNpcCell } from './cells/DiaryAndNpcCell';
 import { GameCell } from './cells/GameCell';
+import { SceneNpcStrip } from './cells/SceneNpcStrip';
 import { StatusCell } from './cells/StatusCell';
 import { WeatherIcon } from './WeatherModalView';
 
@@ -256,16 +257,16 @@ export function GameGrid({
 
       {/* MIDDLE COLUMN (50% desktop): Cells 13–17 */}
       <div className="grid min-h-0 min-w-0 grid-rows-[minmax(220px,auto)_minmax(200px,auto)_minmax(116px,auto)] lg:h-full lg:grid-rows-[45%_35%_20%]">
-        {/* Middle Top (45% height): Cell 13 — Scene Visual */}
+        {/* Middle Top (45% height): Cell 13 — Scene Visual + Docked NPC Portrait Strip */}
         <div className="min-h-0 min-w-0">
           <GameCell cell={GAME_CELLS[13]}>
             <div className="flex flex-1 min-h-0 flex-col justify-between gap-2">
               <div
                 data-phase={scenePhase}
-                className="subloc-stage-transition flex flex-1 min-h-[72px] flex-col"
+                className="subloc-stage-transition flex flex-1 min-h-[112px] flex-col overflow-hidden"
               >
                 {showSceneImage && displayedScene.imageUrl ? (
-                  <div className="relative flex flex-1 min-h-[72px] items-end overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
+                  <div className="relative flex flex-1 min-h-[112px] flex-col justify-between overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
                     <img
                       src={displayedScene.imageUrl}
                       alt={`${displayedScene.subLocation.name} at ${displayedScene.location.name}`}
@@ -273,7 +274,7 @@ export function GameGrid({
                       onError={() => setFailedSceneUrl(displayedScene.imageUrl)}
                       className="absolute inset-0 h-full w-full object-cover"
                     />
-                    <div className="relative z-10 w-full bg-gradient-to-t from-black/75 via-black/35 to-transparent px-3 py-2 text-white">
+                    <div className="relative z-10 w-full bg-gradient-to-b from-black/75 via-black/35 to-transparent px-3 py-2 text-white">
                       <div className="truncate text-sm font-bold leading-snug">
                         {displayedScene.subLocation.name}
                       </div>
@@ -284,21 +285,39 @@ export function GameGrid({
                           : ''}
                       </div>
                     </div>
+
+                    <SceneNpcStrip
+                      npcs={npcsAtCurrentLocation}
+                      interactingNpcId={interactingNpcId}
+                      hasSceneImage
+                      onSelectNpc={onStartNpcInteraction}
+                      onEndInteraction={onEndNpcInteraction}
+                    />
                   </div>
                 ) : (
-                  <div className="flex flex-1 min-h-[72px] items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3 text-center">
-                    <div className="flex flex-col items-center gap-1.5">
-                      <Image className="h-7 w-7 opacity-70" aria-hidden="true" />
-                      <span className="text-sm font-bold leading-snug">
-                        {displayedScene.subLocation.name}
-                      </span>
-                      <span className="text-xs text-[var(--ink-muted)]">
-                        {displayedScene.location.name}
-                        {displayedScene.location.subtitle
-                          ? ` · ${displayedScene.location.subtitle}`
-                          : ''}
-                      </span>
+                  <div className="flex flex-1 min-h-[112px] flex-col overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)]">
+                    <div className="flex flex-1 min-h-0 items-center justify-center p-3 text-center">
+                      <div className="flex flex-col items-center gap-1">
+                        <Image className="h-6 w-6 opacity-70" aria-hidden="true" />
+                        <span className="text-sm font-bold leading-snug">
+                          {displayedScene.subLocation.name}
+                        </span>
+                        <span className="text-xs text-[var(--ink-muted)]">
+                          {displayedScene.location.name}
+                          {displayedScene.location.subtitle
+                            ? ` · ${displayedScene.location.subtitle}`
+                            : ''}
+                        </span>
+                      </div>
                     </div>
+
+                    <SceneNpcStrip
+                      npcs={npcsAtCurrentLocation}
+                      interactingNpcId={interactingNpcId}
+                      hasSceneImage={false}
+                      onSelectNpc={onStartNpcInteraction}
+                      onEndInteraction={onEndNpcInteraction}
+                    />
                   </div>
                 )}
               </div>
@@ -397,7 +416,7 @@ export function GameGrid({
             cell={GAME_CELLS[16]}
             icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
           >
-            {isAtLilyCloset || npcsAtCurrentLocation.length > 0 ? (
+            {isAtLilyCloset || interactingNpc ? (
               <div className="flex flex-wrap items-center justify-center gap-1.5 py-0.5">
                 {isAtLilyCloset && (
                   <button
@@ -410,30 +429,26 @@ export function GameGrid({
                   </button>
                 )}
 
-                {npcsAtCurrentLocation.map((npc) => {
-                  const isTalking = interactingNpcId === npc.id;
-                  return (
+                {interactingNpc && (
+                  <>
                     <button
-                      key={npc.id}
                       type="button"
-                      onClick={() =>
-                        isTalking
-                          ? onEndNpcInteraction()
-                          : onStartNpcInteraction(npc.id)
-                      }
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
-                        isTalking
-                          ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] text-[var(--ink-primary)] shadow-[var(--glow-btn)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--surface-slot)] text-[var(--ink-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
-                      }`}
+                      onClick={() => onInspectNpc(interactingNpc.id)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] px-3 py-1.5 text-xs font-bold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
+                    >
+                      <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{interactingNpc.name}&apos;s Profile</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onEndNpcInteraction}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-control)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
                     >
                       <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>
-                        {isTalking ? `Leave ${npc.name}` : `Talk to ${npc.name}`}
-                      </span>
+                      <span>End Talk</span>
                     </button>
-                  );
-                })}
+                  </>
+                )}
               </div>
             ) : undefined}
           </GameCell>
