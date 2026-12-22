@@ -1011,6 +1011,7 @@ export function getNpcAssetPaths(npcId: string) {
     profileDir: `${base}/profile`,
     profileImage: `${base}/profile/profile.png`,
     neutralDir: `${base}/neutral`,
+    neutralImage: `${base}/neutral/neutral.png`,
     emotionalDir: `${base}/emotional`,
   };
 }

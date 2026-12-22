@@ -1345,16 +1345,18 @@ export function createInitialWardrobe(): WardrobeState {
     Object.values(equipped).filter((id): id is string => Boolean(id))
   );
 
-  const inventoryIds = CLOTHING_CATALOG.map((item) => item.id).filter(
+  // Start with all unworn clothing stored in Lily's Closet (Location 1.2)
+  const closetIds = CLOTHING_CATALOG.map((item) => item.id).filter(
     (id) => !equippedSet.has(id)
   );
 
-  return { equipped, inventoryIds };
+  return { equipped, inventoryIds: [], closetIds };
 }
 
 /**
  * Normalizes a loaded WardrobeState so saves from earlier versions or after
- * catalog updates always include all 8 slots and backfill new catalog items.
+ * catalog updates keep every clothing item in exactly one place:
+ * worn (equipped), carried (inventoryIds), or stored at home (closetIds).
  */
 export function normalizeWardrobeState(
   saved?: WardrobeState | null
@@ -1395,29 +1397,59 @@ export function normalizeWardrobeState(
     Object.values(finalEquipped).filter((id): id is string => Boolean(id))
   );
 
-  const validSavedInventory = (saved.inventoryIds ?? []).filter(
-    (id) => Boolean(getClothingItemById(id)) && !equippedSet.has(id)
+  // Pre-closet saves stored every unworn item in inventoryIds with no closetIds array.
+  // Migrate those unworn items into Lily's Closet so Lily starts carrying only what she wears.
+  if (!Array.isArray(saved.closetIds)) {
+    const closetIds = CLOTHING_CATALOG.map((item) => item.id).filter(
+      (id) => !equippedSet.has(id)
+    );
+    return {
+      equipped: finalEquipped,
+      inventoryIds: [],
+      closetIds,
+    };
+  }
+
+  const validInventory = Array.from(
+    new Set(
+      (saved.inventoryIds ?? []).filter(
+        (id) => Boolean(getClothingItemById(id)) && !equippedSet.has(id)
+      )
+    )
+  );
+  const carriedSet = new Set(validInventory);
+
+  const validCloset = Array.from(
+    new Set(
+      saved.closetIds.filter(
+        (id) =>
+          Boolean(getClothingItemById(id)) &&
+          !equippedSet.has(id) &&
+          !carriedSet.has(id)
+      )
+    )
   );
 
-  // Backfill any newly added V7 catalog items not currently worn or stored
-  const knownIds = new Set([...equippedSet, ...validSavedInventory]);
+  // Backfill any newly added catalog items into Lily's Closet
+  const knownIds = new Set([...equippedSet, ...validInventory, ...validCloset]);
   const newlyAddedIds = CLOTHING_CATALOG.map((item) => item.id).filter(
     (id) => !knownIds.has(id)
   );
 
   return {
     equipped: finalEquipped,
-    inventoryIds: Array.from(new Set([...validSavedInventory, ...newlyAddedIds])),
+    inventoryIds: validInventory,
+    closetIds: Array.from(new Set([...validCloset, ...newlyAddedIds])),
   };
 }
 
 /**
- * Equips an item from inventory onto Lily using V7 layering rules:
+ * Equips an item onto Lily from either her carried Inventory or Lily's Closet
+ * using V7 layering rules:
  * - [OVERLAY] (jackets): wears over any combination without unequipping inner pieces.
  * - [REPLACES_TOP] (e.g., Floral Sundress, Denim Overalls): replaces Tops, keeps Bottoms.
  * - [REPLACES_SET] (full-body sets): replaces both Tops and Bottoms.
- * - Equipping Tops clears any worn Full Body piece.
- * - Equipping Bottoms clears a [REPLACES_SET] Full Body piece, while allowing [REPLACES_TOP] sets.
+ * - Displaced items return to the same container the new item came from (inventory or closet).
  */
 export function equipClothingItem(
   wardrobe: WardrobeState,
@@ -1426,31 +1458,34 @@ export function equipClothingItem(
   const item = getClothingItemById(itemId);
   if (!item) return wardrobe;
 
+  const isFromCloset =
+    wardrobe.closetIds.includes(itemId) && !wardrobe.inventoryIds.includes(itemId);
+
   const nextEquipped = { ...wardrobe.equipped };
-  const returnedToInventory: string[] = [];
+  const displaced: string[] = [];
 
   const existingInSlot = nextEquipped[item.category];
   if (existingInSlot && existingInSlot !== itemId) {
-    returnedToInventory.push(existingInSlot);
+    displaced.push(existingInSlot);
   }
 
   if (item.category === 'dresses') {
     const mode = item.layering ?? 'replaces_set';
     if (mode === 'replaces_set' || mode === 'replaces_top') {
       if (nextEquipped.tops) {
-        returnedToInventory.push(nextEquipped.tops);
+        displaced.push(nextEquipped.tops);
         nextEquipped.tops = null;
       }
     }
     if (mode === 'replaces_set') {
       if (nextEquipped.bottoms) {
-        returnedToInventory.push(nextEquipped.bottoms);
+        displaced.push(nextEquipped.bottoms);
         nextEquipped.bottoms = null;
       }
     }
   } else if (item.category === 'tops') {
     if (nextEquipped.dresses) {
-      returnedToInventory.push(nextEquipped.dresses);
+      displaced.push(nextEquipped.dresses);
       nextEquipped.dresses = null;
     }
   } else if (item.category === 'bottoms') {
@@ -1459,30 +1494,36 @@ export function equipClothingItem(
       currentDress &&
       (currentDress.layering ?? 'replaces_set') === 'replaces_set'
     ) {
-      returnedToInventory.push(currentDress.id);
+      displaced.push(currentDress.id);
       nextEquipped.dresses = null;
     }
   }
 
   nextEquipped[item.category] = itemId;
 
-  const nextInventory = [
-    ...wardrobe.inventoryIds.filter((id) => id !== itemId),
-    ...returnedToInventory.filter((id) => id !== itemId),
-  ];
+  const displacedClean = displaced.filter((id) => id !== itemId);
+  const baseInventory = wardrobe.inventoryIds.filter((id) => id !== itemId);
+  const baseCloset = wardrobe.closetIds.filter((id) => id !== itemId);
 
   return {
     equipped: nextEquipped,
-    inventoryIds: Array.from(new Set(nextInventory)),
+    inventoryIds: isFromCloset
+      ? baseInventory
+      : Array.from(new Set([...baseInventory, ...displacedClean])),
+    closetIds: isFromCloset
+      ? Array.from(new Set([...displacedClean, ...baseCloset]))
+      : baseCloset,
   };
 }
 
 /**
- * Removes the worn item from a clothing slot and stores it in inventory.
+ * Removes the worn item from a clothing slot and places it into either carried
+ * Inventory (default) or Lily's Closet.
  */
 export function unequipClothingSlot(
   wardrobe: WardrobeState,
-  category: ClothingCategory
+  category: ClothingCategory,
+  destination: 'inventory' | 'closet' = 'inventory'
 ): WardrobeState {
   const currentId = wardrobe.equipped[category];
   if (!currentId) return wardrobe;
@@ -1492,6 +1533,76 @@ export function unequipClothingSlot(
       ...wardrobe.equipped,
       [category]: null,
     },
-    inventoryIds: Array.from(new Set([currentId, ...wardrobe.inventoryIds])),
+    inventoryIds:
+      destination === 'inventory'
+        ? Array.from(new Set([currentId, ...wardrobe.inventoryIds]))
+        : wardrobe.inventoryIds.filter((id) => id !== currentId),
+    closetIds:
+      destination === 'closet'
+        ? Array.from(new Set([currentId, ...wardrobe.closetIds]))
+        : wardrobe.closetIds.filter((id) => id !== currentId),
   };
 }
+
+/**
+ * Moves a clothing item from Lily's Closet into her carried Inventory.
+ */
+export function moveClosetItemToInventory(
+  wardrobe: WardrobeState,
+  itemId: string
+): WardrobeState {
+  if (!wardrobe.closetIds.includes(itemId)) return wardrobe;
+  return {
+    equipped: wardrobe.equipped,
+    inventoryIds: Array.from(new Set([itemId, ...wardrobe.inventoryIds])),
+    closetIds: wardrobe.closetIds.filter((id) => id !== itemId),
+  };
+}
+
+/**
+ * Moves a clothing item from carried Inventory into Lily's Closet.
+ */
+export function moveInventoryItemToCloset(
+  wardrobe: WardrobeState,
+  itemId: string
+): WardrobeState {
+  if (!wardrobe.inventoryIds.includes(itemId)) return wardrobe;
+  return {
+    equipped: wardrobe.equipped,
+    inventoryIds: wardrobe.inventoryIds.filter((id) => id !== itemId),
+    closetIds: Array.from(new Set([itemId, ...wardrobe.closetIds])),
+  };
+}
+
+/**
+ * Cheat Mode helper: moves all clothes currently in Lily's Closet into her carried Inventory.
+ */
+export function cheatAddAllClosetToInventory(
+  wardrobe: WardrobeState
+): WardrobeState {
+  if (wardrobe.closetIds.length === 0) return wardrobe;
+  return {
+    equipped: wardrobe.equipped,
+    inventoryIds: Array.from(
+      new Set([...wardrobe.inventoryIds, ...wardrobe.closetIds])
+    ),
+    closetIds: [],
+  };
+}
+
+/**
+ * Cheat Mode / Closet helper: returns all carried unworn clothes in Inventory back to Lily's Closet.
+ */
+export function returnAllInventoryToCloset(
+  wardrobe: WardrobeState
+): WardrobeState {
+  if (wardrobe.inventoryIds.length === 0) return wardrobe;
+  return {
+    equipped: wardrobe.equipped,
+    inventoryIds: [],
+    closetIds: Array.from(
+      new Set([...wardrobe.inventoryIds, ...wardrobe.closetIds])
+    ),
+  };
+}
+

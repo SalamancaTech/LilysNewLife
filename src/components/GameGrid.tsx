@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import {
   BookOpen,
+  DoorOpen,
   Image,
   Menu,
+  MessageCircle,
   SlidersHorizontal,
   Sparkles,
   Users,
@@ -10,13 +12,8 @@ import {
 } from 'lucide-react';
 import { GAME_CELLS } from '../data/gameConfig';
 import { getLocationById, getSubLocationById } from '../data/locations';
-import { INITIAL_NPCS, RELATIONAL_SCORE_META } from '../data/npcs';
-import {
-  getNpcCurrentSpot,
-  getTimeSegmentFromStageIndex,
-  isNpcAtLocationAtStage,
-  TIME_SEGMENT_LABELS,
-} from '../data/npcSchedules';
+import { INITIAL_NPCS } from '../data/npcs';
+import { isNpcAtLocationAtStage } from '../data/npcSchedules';
 import {
   formatSignedTemp,
   getFormattedWeatherModifiers,
@@ -27,9 +24,9 @@ import type {
   ActiveLocationState,
   ActiveWeatherState,
   ClothingCategory,
+  DiaryEntry,
   FinanceState,
   GameModalId,
-  RelationalScores,
   StatusBarState,
   WardrobeState,
 } from '../types/game';
@@ -37,6 +34,7 @@ import { useStagedSwap } from '../utils/usePresenceTransition';
 import { CharacterPortraitCell } from './cells/CharacterPortraitCell';
 import { ClockCell } from './cells/ClockCell';
 import { DiagonalSplitCell } from './cells/DiagonalSplitCell';
+import { DiaryAndNpcCell } from './cells/DiaryAndNpcCell';
 import { GameCell } from './cells/GameCell';
 import { StatusCell } from './cells/StatusCell';
 import { WeatherIcon } from './WeatherModalView';
@@ -48,15 +46,21 @@ interface GameGridProps {
   activeLocation: ActiveLocationState;
   weather: ActiveWeatherState;
   wardrobe: WardrobeState;
+  diaryEntries: ReadonlyArray<DiaryEntry>;
+  interactingNpcId: string | null;
   isLocationIndoor: boolean;
   sceneImageUrl: string | null;
   finances: FinanceState;
-  npcScores: Record<string, RelationalScores>;
   devMode: boolean;
+  cheatMode: boolean;
   onAdvanceTime: () => void;
   onAdjustStatus: (cellId: number, delta: number) => void;
   onEquipClothing: (itemId: string) => void;
   onUnequipClothingSlot: (category: ClothingCategory) => void;
+  onCheatAddAllToInventory: () => void;
+  onReturnAllInventoryToCloset: () => void;
+  onStartNpcInteraction: (npcId: string) => void;
+  onEndNpcInteraction: () => void;
   onOpenModal: (modal: GameModalId) => void;
   onInspectNpc: (npcId: string) => void;
 }
@@ -70,19 +74,27 @@ export function GameGrid({
   activeLocation,
   weather,
   wardrobe,
+  diaryEntries,
+  interactingNpcId,
   isLocationIndoor,
   sceneImageUrl,
   finances,
-  npcScores,
   devMode,
+  cheatMode,
   onAdvanceTime,
   onAdjustStatus,
   onEquipClothing,
   onUnequipClothingSlot,
+  onCheatAddAllToInventory,
+  onReturnAllInventoryToCloset,
+  onStartNpcInteraction,
+  onEndNpcInteraction,
   onOpenModal,
   onInspectNpc,
 }: GameGridProps) {
   const [failedSceneUrl, setFailedSceneUrl] = useState<string | null>(null);
+  const isAtLilyCloset =
+    activeLocation.locationId === 1 && activeLocation.subLocationId === '1.2';
   const currentLocation = getLocationById(activeLocation.locationId);
   const currentSubLocation = getSubLocationById(
     currentLocation,
@@ -105,11 +117,13 @@ export function GameGrid({
   const weatherDef = getWeatherEventById(weather.eventId);
   const currentTempShift = getWeatherTempShift(isLocationIndoor, weather);
   const weatherModifiers = getFormattedWeatherModifiers(weather);
-  const activeTimeSegment = getTimeSegmentFromStageIndex(stageIndex);
 
   const npcsAtCurrentLocation = INITIAL_NPCS.filter((npc) =>
     isNpcAtLocationAtStage(npc, activeLocation.locationId, stageIndex)
   );
+  const interactingNpc = interactingNpcId
+    ? (INITIAL_NPCS.find((npc) => npc.id === interactingNpcId) ?? null)
+    : null;
 
   return (
     <main
@@ -229,8 +243,13 @@ export function GameGrid({
         <div className="min-h-0 min-w-0">
           <CharacterPortraitCell
             wardrobe={wardrobe}
+            isAtLilyCloset={isAtLilyCloset}
+            cheatMode={cheatMode}
             onEquipItem={onEquipClothing}
             onUnequipSlot={onUnequipClothingSlot}
+            onOpenCloset={() => onOpenModal('closet')}
+            onCheatAddAllToInventory={onCheatAddAllToInventory}
+            onReturnAllInventoryToCloset={onReturnAllInventoryToCloset}
           />
         </div>
       </div>
@@ -311,6 +330,32 @@ export function GameGrid({
             icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
           >
             <div className="flex flex-col gap-2">
+              {interactingNpc && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <MessageCircle
+                      className="h-4 w-4 shrink-0 text-[var(--ink-primary)]"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-[var(--ink-primary)]">
+                        Interacting with {interactingNpc.name}
+                      </div>
+                      <div className="truncate text-[11px] text-[var(--ink-secondary)]">
+                        {interactingNpc.role}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onEndNpcInteraction}
+                    className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control)] px-2.5 py-1 text-[11px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
+                  >
+                    End Talk
+                  </button>
+                </div>
+              )}
+
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
@@ -351,7 +396,47 @@ export function GameGrid({
           <GameCell
             cell={GAME_CELLS[16]}
             icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
-          />
+          >
+            {isAtLilyCloset || npcsAtCurrentLocation.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-center gap-1.5 py-0.5">
+                {isAtLilyCloset && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal('closet')}
+                    className="gel-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold"
+                  >
+                    <DoorOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Open Lily&apos;s Closet ({wardrobe.closetIds.length})</span>
+                  </button>
+                )}
+
+                {npcsAtCurrentLocation.map((npc) => {
+                  const isTalking = interactingNpcId === npc.id;
+                  return (
+                    <button
+                      key={npc.id}
+                      type="button"
+                      onClick={() =>
+                        isTalking
+                          ? onEndNpcInteraction()
+                          : onStartNpcInteraction(npc.id)
+                      }
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                        isTalking
+                          ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] text-[var(--ink-primary)] shadow-[var(--glow-btn)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-slot)] text-[var(--ink-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
+                      }`}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isTalking ? `Leave ${npc.name}` : `Talk to ${npc.name}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : undefined}
+          </GameCell>
           <GameCell
             cell={GAME_CELLS[17]}
             icon={<SlidersHorizontal className="h-4 w-4" aria-hidden="true" />}
@@ -377,112 +462,15 @@ export function GameGrid({
           />
         </div>
 
-        {/* Right Bottom (75% height): Cell 21 — Live People Nearby & Roster Preview */}
+        {/* Right Bottom (75% height): Cell 21 — Daily Event Diary & Interacting NPC Portrait */}
         <div className="min-h-0 min-w-0">
-          <GameCell cell={GAME_CELLS[21]}>
-            <div className="flex flex-col gap-3">
-              {npcsAtCurrentLocation.length > 0 ? (
-                <div className="flex flex-col gap-2">
-                  <div className="text-[11px] font-semibold text-[var(--ink-muted)]">
-                    At {currentLocation.name} · {TIME_SEGMENT_LABELS[activeTimeSegment]} (
-                    {npcsAtCurrentLocation.length})
-                  </div>
-                  {npcsAtCurrentLocation.map((npc) => {
-                    const scores = npcScores[npc.id] ?? npc.scores;
-                    return (
-                      <button
-                        key={npc.id}
-                        type="button"
-                        onClick={() => onInspectNpc(npc.id)}
-                        className="gel-cell-interactive flex w-full cursor-pointer flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-2.5 text-left"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-bold sm:text-sm">
-                            {npc.name}
-                          </span>
-                          <span className="shrink-0 text-[11px] font-semibold text-[var(--ink-secondary)]">
-                            Inspect
-                          </span>
-                        </div>
-                        <p className="truncate text-[11px] text-[var(--ink-muted)]">
-                          {npc.role}
-                        </p>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {RELATIONAL_SCORE_META.map((metric) => {
-                            const val = scores[metric.key];
-                            return (
-                              <div key={metric.key} className="flex flex-col gap-0.5">
-                                <div className="flex items-center justify-between text-[10px] leading-none">
-                                  <span className="truncate opacity-80">{metric.label}</span>
-                                  <span className="font-bold tabular-nums">{val}</span>
-                                </div>
-                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-control)]">
-                                  <div
-                                    className={`h-full w-full rounded-full bg-gradient-to-r ${metric.gradient}`}
-                                    style={{ transform: `translateX(${val - 100}%)` }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3 text-center">
-                  <p className="text-xs font-semibold text-[var(--ink-secondary)]">
-                    No characters at {currentLocation.name}
-                  </p>
-                  <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
-                    Travel via Map (18) or inspect known contacts below.
-                  </p>
-                </div>
-              )}
-
-              {/* Quick Contacts Summary */}
-              <div className="flex flex-col gap-1.5 pt-1">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--ink-muted)]">
-                  <span>Known Contacts ({INITIAL_NPCS.length})</span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal('characters')}
-                    className="cursor-pointer text-[var(--ink-secondary)] hover:underline"
-                  >
-                    Open Roster
-                  </button>
-                </div>
-
-                {INITIAL_NPCS.map((npc) => {
-                  const scores = npcScores[npc.id] ?? npc.scores;
-                  const currentSpot = getNpcCurrentSpot(npc, stageIndex);
-                  const locationLabel =
-                    currentSpot.locationId !== null
-                      ? `${getLocationById(currentSpot.locationId).name} · ${currentSpot.label}`
-                      : currentSpot.label;
-                  return (
-                    <button
-                      key={npc.id}
-                      type="button"
-                      onClick={() => onInspectNpc(npc.id)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent bg-[var(--surface-slot)] px-2.5 py-1.5 text-left transition-colors duration-150 hover:border-[var(--border-subtle)] hover:bg-[var(--surface-cell-hover)]"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold">{npc.name}</div>
-                        <div className="truncate text-[10px] text-[var(--ink-muted)]">
-                          {locationLabel}
-                        </div>
-                      </div>
-                      <span className="shrink-0 text-[11px] font-bold tabular-nums opacity-85">
-                        {scores.familiarity}%
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </GameCell>
+          <DiaryAndNpcCell
+            day={day}
+            diaryEntries={diaryEntries}
+            interactingNpc={interactingNpc}
+            onInspectNpc={onInspectNpc}
+            onEndInteraction={onEndNpcInteraction}
+          />
         </div>
       </div>
     </main>

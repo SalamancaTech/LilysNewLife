@@ -8,17 +8,24 @@ import {
   getLocationById,
   getSubLocationById,
 } from './data/locations';
-import { createInitialNpcScores, INITIAL_FINANCES } from './data/npcs';
+import { createInitialNpcScores, INITIAL_FINANCES, INITIAL_NPCS } from './data/npcs';
+import { isNpcAtLocationAtStage } from './data/npcSchedules';
 import {
   applyWeatherModifiersToStatusBars,
   computeEffectiveTemperature,
   createInitialWeather,
+  getWeatherEventById,
   rollMorningWeather,
 } from './data/weather';
 import {
+  cheatAddAllClosetToInventory,
   createInitialWardrobe,
   equipClothingItem,
+  getClothingItemById,
+  moveClosetItemToInventory,
+  moveInventoryItemToCloset,
   normalizeWardrobeState,
+  returnAllInventoryToCloset,
   unequipClothingSlot,
 } from './data/wardrobe';
 import type {
@@ -26,6 +33,8 @@ import type {
   ActiveScreen,
   ActiveWeatherState,
   ClothingCategory,
+  DiaryEntry,
+  DiaryEntryCategory,
   FinanceState,
   GameModalId,
   GameSaveSnapshot,
@@ -66,6 +75,34 @@ function advanceClockState(prev: { day: number; stageIndex: number }) {
   };
 }
 
+function createDiaryEntry(
+  day: number,
+  stageIndex: number,
+  category: DiaryEntryCategory,
+  text: string,
+  npcId?: string
+): DiaryEntry {
+  const stage = TIME_STAGES[stageIndex] ?? TIME_STAGES[1];
+  return {
+    id: `diary-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    day,
+    stageName: stage.name,
+    category,
+    text,
+    ...(npcId ? { npcId } : {}),
+  };
+}
+
+function createMorningDiaryEntry(weatherState: ActiveWeatherState): DiaryEntry {
+  const weatherDef = getWeatherEventById(weatherState.eventId);
+  return createDiaryEntry(
+    weatherState.day,
+    1,
+    'morning',
+    `Woke up to ${weatherDef.name}. ${weatherDef.moodSummary}`
+  );
+}
+
 export function App() {
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('title');
   const [hasStartedGame, setHasStartedGame] = useState(false);
@@ -97,6 +134,10 @@ export function App() {
   const [wardrobe, setWardrobe] = useState<WardrobeState>(() =>
     createInitialWardrobe()
   );
+  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>(() => [
+    createMorningDiaryEntry(createInitialWeather(1)),
+  ]);
+  const [interactingNpcId, setInteractingNpcId] = useState<string | null>(null);
   const [locationClimate, setLocationClimate] = useState<{
     baseTemp: number;
     indoor: boolean;
@@ -178,6 +219,7 @@ export function App() {
       npcScores,
       weather,
       wardrobe,
+      diaryEntries,
     }),
     [
       clock.day,
@@ -188,7 +230,26 @@ export function App() {
       npcScores,
       weather,
       wardrobe,
+      diaryEntries,
     ]
+  );
+
+  const appendDiaryEntry = useCallback(
+    (
+      category: DiaryEntryCategory,
+      text: string,
+      opts?: { day?: number; stageIndex?: number; npcId?: string }
+    ) => {
+      const entry = createDiaryEntry(
+        opts?.day ?? clock.day,
+        opts?.stageIndex ?? clock.stageIndex,
+        category,
+        text,
+        opts?.npcId
+      );
+      setDiaryEntries((prev) => [entry, ...prev.slice(0, 199)]);
+    },
+    [clock.day, clock.stageIndex]
   );
 
   // Quietly update Auto-Save in browser localStorage while playing
@@ -217,19 +278,28 @@ export function App() {
     });
     setNpcScores(createInitialNpcScores());
     setWardrobe(createInitialWardrobe());
+    setDiaryEntries([createMorningDiaryEntry(firstMorningWeather)]);
+    setInteractingNpcId(null);
     setSelectedNpcId(null);
     setActiveModal(null);
     setActiveScreen('game');
   }, []);
 
   const applySnapshot = useCallback((snapshot: GameSaveSnapshot) => {
+    const resolvedWeather = snapshot.weather ?? createInitialWeather(snapshot.day);
     setClock({ day: snapshot.day, stageIndex: snapshot.stageIndex });
     setStatusBars({ ...INITIAL_STATUS_BARS, ...snapshot.statusBars });
     setActiveLocation(snapshot.activeLocation);
     setFinances(snapshot.finances);
     setNpcScores({ ...createInitialNpcScores(), ...snapshot.npcScores });
-    setWeather(snapshot.weather ?? createInitialWeather(snapshot.day));
+    setWeather(resolvedWeather);
     setWardrobe(normalizeWardrobeState(snapshot.wardrobe));
+    setDiaryEntries(
+      snapshot.diaryEntries && snapshot.diaryEntries.length > 0
+        ? snapshot.diaryEntries
+        : [createMorningDiaryEntry(resolvedWeather)]
+    );
+    setInteractingNpcId(null);
     setHasStartedGame(true);
     setActiveModal(null);
     setActiveScreen('game');
@@ -247,15 +317,31 @@ export function App() {
     }
   }, [hasStartedGame, saveSlots, applySnapshot]);
 
-  const advanceTimeAndCheckMorning = useCallback(() => {
-    const nextClock = advanceClockState(clock);
-    setClock(nextClock);
-    if (nextClock.day > clock.day) {
-      const nextWeather = rollMorningWeather(nextClock.day, weather.eventId);
-      setWeather(nextWeather);
-      setStatusBars((prev) => applyWeatherModifiersToStatusBars(prev, nextWeather));
-    }
-  }, [clock, weather.eventId]);
+  const advanceTimeAndCheckMorning = useCallback(
+    (targetLocationId?: number) => {
+      const nextClock = advanceClockState(clock);
+      setClock(nextClock);
+      if (nextClock.day > clock.day) {
+        const nextWeather = rollMorningWeather(nextClock.day, weather.eventId);
+        setWeather(nextWeather);
+        setStatusBars((prev) => applyWeatherModifiersToStatusBars(prev, nextWeather));
+        setDiaryEntries((prev) => [
+          createMorningDiaryEntry(nextWeather),
+          ...prev.slice(0, 199),
+        ]);
+      }
+      // If currently talking to an NPC who moved away on the new time stage, end interaction cleanly
+      const checkLocationId = targetLocationId ?? activeLocation.locationId;
+      if (interactingNpcId) {
+        const npc = INITIAL_NPCS.find((n) => n.id === interactingNpcId);
+        if (npc && !isNpcAtLocationAtStage(npc, checkLocationId, nextClock.stageIndex)) {
+          setInteractingNpcId(null);
+        }
+      }
+      return nextClock;
+    },
+    [clock, weather.eventId, activeLocation.locationId, interactingNpcId]
+  );
 
   const handleAdvanceTime = useCallback(() => {
     advanceTimeAndCheckMorning();
@@ -265,15 +351,79 @@ export function App() {
     const nextWeather = rollMorningWeather(clock.day, weather.eventId);
     setWeather(nextWeather);
     setStatusBars((prev) => applyWeatherModifiersToStatusBars(prev, nextWeather));
-  }, [clock.day, weather.eventId]);
+    const weatherDef = getWeatherEventById(nextWeather.eventId);
+    appendDiaryEntry(
+      'morning',
+      `Weather shifted to ${weatherDef.name}. ${weatherDef.moodSummary}`
+    );
+  }, [clock.day, weather.eventId, appendDiaryEntry]);
 
-  const handleEquipClothing = useCallback((itemId: string) => {
-    setWardrobe((prev) => equipClothingItem(prev, itemId));
+  const handleEquipClothing = useCallback(
+    (itemId: string) => {
+      const item = getClothingItemById(itemId);
+      setWardrobe((prev) => equipClothingItem(prev, itemId));
+      if (item) {
+        appendDiaryEntry('outfit', `Put on ${item.name}.`);
+      }
+    },
+    [appendDiaryEntry]
+  );
+
+  const handleUnequipClothingSlot = useCallback(
+    (category: ClothingCategory, destination: 'inventory' | 'closet' = 'inventory') => {
+      const wornId = wardrobe.equipped[category];
+      const item = getClothingItemById(wornId);
+      setWardrobe((prev) => unequipClothingSlot(prev, category, destination));
+      if (item) {
+        appendDiaryEntry(
+          'outfit',
+          destination === 'closet'
+            ? `Stored ${item.name} back in Lily's Closet.`
+            : `Took off ${item.name}.`
+        );
+      }
+    },
+    [wardrobe.equipped, appendDiaryEntry]
+  );
+
+  const handleMoveClosetToInventory = useCallback((itemId: string) => {
+    setWardrobe((prev) => moveClosetItemToInventory(prev, itemId));
   }, []);
 
-  const handleUnequipClothingSlot = useCallback((category: ClothingCategory) => {
-    setWardrobe((prev) => unequipClothingSlot(prev, category));
+  const handleMoveInventoryToCloset = useCallback((itemId: string) => {
+    setWardrobe((prev) => moveInventoryItemToCloset(prev, itemId));
   }, []);
+
+  const handleCheatAddAllToInventory = useCallback(() => {
+    setWardrobe((prev) => cheatAddAllClosetToInventory(prev));
+  }, []);
+
+  const handleReturnAllInventoryToCloset = useCallback(() => {
+    setWardrobe((prev) => returnAllInventoryToCloset(prev));
+  }, []);
+
+  const handleStartNpcInteraction = useCallback(
+    (npcId: string) => {
+      const npc = INITIAL_NPCS.find((n) => n.id === npcId);
+      if (!npc) return;
+      setInteractingNpcId(npcId);
+      appendDiaryEntry('interaction', `Stopped to talk with ${npc.name}.`, {
+        npcId,
+      });
+    },
+    [appendDiaryEntry]
+  );
+
+  const handleEndNpcInteraction = useCallback(() => {
+    if (!interactingNpcId) return;
+    const npc = INITIAL_NPCS.find((n) => n.id === interactingNpcId);
+    setInteractingNpcId(null);
+    if (npc) {
+      appendDiaryEntry('interaction', `Finished talking with ${npc.name}.`, {
+        npcId: npc.id,
+      });
+    }
+  }, [interactingNpcId, appendDiaryEntry]);
 
   const handleAdjustStatus = useCallback((cellId: number, delta: number) => {
     setStatusBars((prev) => {
@@ -294,19 +444,44 @@ export function App() {
   const handleSelectLocation = useCallback(
     (locationId: number, subLocationId: string) => {
       const isChangingMainLocation = locationId !== activeLocation.locationId;
+      const isChangingSubLocation = subLocationId !== activeLocation.subLocationId;
+      const destLocation = getLocationById(locationId);
+      const destSub = getSubLocationById(destLocation, subLocationId);
+
       setActiveLocation({ locationId, subLocationId });
       if (isChangingMainLocation) {
-        advanceTimeAndCheckMorning();
+        setInteractingNpcId(null);
+        const nextClock = advanceTimeAndCheckMorning(locationId);
+        appendDiaryEntry(
+          'travel',
+          `Traveled to ${destLocation.name} (${destSub.name}).`,
+          { day: nextClock.day, stageIndex: nextClock.stageIndex }
+        );
+      } else if (isChangingSubLocation) {
+        appendDiaryEntry('travel', `Moved to ${destSub.name}.`);
       }
       setActiveModal(null);
     },
-    [activeLocation.locationId, advanceTimeAndCheckMorning]
+    [
+      activeLocation.locationId,
+      activeLocation.subLocationId,
+      advanceTimeAndCheckMorning,
+      appendDiaryEntry,
+    ]
   );
 
-  const handleSelectSubLocation = useCallback((subLocationId: string) => {
-    setActiveLocation((prev) => ({ ...prev, subLocationId }));
-    setActiveModal(null);
-  }, []);
+  const handleSelectSubLocation = useCallback(
+    (subLocationId: string) => {
+      if (subLocationId !== activeLocation.subLocationId) {
+        const loc = getLocationById(activeLocation.locationId);
+        const sub = getSubLocationById(loc, subLocationId);
+        appendDiaryEntry('travel', `Stepped into ${sub.name}.`);
+      }
+      setActiveLocation((prev) => ({ ...prev, subLocationId }));
+      setActiveModal(null);
+    },
+    [activeLocation.locationId, activeLocation.subLocationId, appendDiaryEntry]
+  );
 
   const handleAdjustBalance = useCallback(
     (delta: number, label: string) => {
@@ -329,8 +504,15 @@ export function App() {
           ],
         };
       });
+      if (delta !== 0) {
+        const abs = Math.abs(delta).toLocaleString();
+        appendDiaryEntry(
+          'finance',
+          delta > 0 ? `Earned $${abs} (${label}).` : `Spent $${abs} (${label}).`
+        );
+      }
     },
-    [clock.day, clock.stageIndex]
+    [clock.day, clock.stageIndex, appendDiaryEntry]
   );
 
   const handleAdjustNpcScore = useCallback(
@@ -422,15 +604,21 @@ export function App() {
           activeLocation={activeLocation}
           weather={weather}
           wardrobe={wardrobe}
+          diaryEntries={diaryEntries}
+          interactingNpcId={interactingNpcId}
           isLocationIndoor={locationClimate.indoor}
           sceneImageUrl={sceneImageUrl}
           finances={finances}
-          npcScores={npcScores}
           devMode={settings.devMode}
+          cheatMode={settings.cheatMode}
           onAdvanceTime={handleAdvanceTime}
           onAdjustStatus={handleAdjustStatus}
           onEquipClothing={handleEquipClothing}
           onUnequipClothingSlot={handleUnequipClothingSlot}
+          onCheatAddAllToInventory={handleCheatAddAllToInventory}
+          onReturnAllInventoryToCloset={handleReturnAllInventoryToCloset}
+          onStartNpcInteraction={handleStartNpcInteraction}
+          onEndNpcInteraction={handleEndNpcInteraction}
           onOpenModal={handleOpenModal}
           onInspectNpc={handleInspectNpc}
         />
@@ -446,6 +634,7 @@ export function App() {
         currentLocationTemp={statusBars[1]?.value ?? 70}
         isCurrentLocationIndoor={locationClimate.indoor}
         finances={finances}
+        wardrobe={wardrobe}
         npcScores={npcScores}
         selectedNpcId={selectedNpcId}
         saveSlots={saveSlots}
@@ -455,6 +644,12 @@ export function App() {
         onAdjustBalance={handleAdjustBalance}
         onAdjustNpcScore={handleAdjustNpcScore}
         onRerollWeather={handleRerollWeather}
+        onEquipClothing={handleEquipClothing}
+        onUnequipClothingSlot={handleUnequipClothingSlot}
+        onMoveClosetToInventory={handleMoveClosetToInventory}
+        onMoveInventoryToCloset={handleMoveInventoryToCloset}
+        onCheatAddAllToInventory={handleCheatAddAllToInventory}
+        onReturnAllInventoryToCloset={handleReturnAllInventoryToCloset}
         onSaveSlot={handleSaveSlot}
         onLoadSlot={handleLoadSlot}
         onDeleteSlot={handleDeleteSlot}

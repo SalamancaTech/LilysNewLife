@@ -93,6 +93,25 @@ export function SettingsFields({ idPrefix, settings, onChange }: SettingsFieldsP
           className="h-5 w-5 cursor-pointer accent-[var(--accent-primary)]"
         />
       </label>
+
+      <label
+        htmlFor={`${idPrefix}-cheat-mode-toggle`}
+        className="flex items-center justify-between gap-3 py-1 cursor-pointer select-none"
+      >
+        <span className="flex flex-col">
+          <span className="text-sm font-semibold text-[var(--ink-secondary)]">Cheat Mode</span>
+          <span className="text-[11px] text-[var(--ink-muted)]">
+            Allow adding all closet clothes to inventory &amp; closet access anywhere
+          </span>
+        </span>
+        <input
+          id={`${idPrefix}-cheat-mode-toggle`}
+          type="checkbox"
+          checked={settings.cheatMode}
+          onChange={(e) => onChange({ cheatMode: e.target.checked })}
+          className="h-5 w-5 shrink-0 cursor-pointer accent-[var(--accent-primary)]"
+        />
+      </label>
     </div>
   );
 }

@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
   ChevronDown,
+  DoorOpen,
   MinusCircle,
+  PackageMinus,
   PlusCircle,
   Search,
   Shirt,
+  Sparkles,
   UserRound,
   X,
 } from 'lucide-react';
@@ -19,8 +22,13 @@ import { useStagedSwap } from '../../utils/usePresenceTransition';
 
 interface CharacterPortraitCellProps {
   wardrobe: WardrobeState;
+  isAtLilyCloset: boolean;
+  cheatMode: boolean;
   onEquipItem: (itemId: string) => void;
   onUnequipSlot: (category: ClothingCategory) => void;
+  onOpenCloset: () => void;
+  onCheatAddAllToInventory: () => void;
+  onReturnAllInventoryToCloset: () => void;
 }
 
 type Cell12Mode = 'portrait' | 'inventory';
@@ -94,14 +102,19 @@ function formatItemTooltip(item: ClothingItem): string {
 /**
  * Cell 12: Character Profile <-> Clothing & General Inventory toggle.
  * - Profile mode gives full height to Lily's portrait and outfit layer PNGs.
- * - Inventory mode provides collapsible "Current Outfit" and "Inventory" sections,
- *   all collapsed by default until expanded, organized for Clothing plus future
- *   Snacks, Trinkets, Weapons, Quest Items, and Misc. categories.
+ * - Inventory mode shows only clothes currently worn or carried on Lily
+ *   (unworn wardrobe items live in Lily's Closet at Location 1.2 unless packed
+ *   or moved via Cheat Mode).
  */
 export function CharacterPortraitCell({
   wardrobe,
+  isAtLilyCloset,
+  cheatMode,
   onEquipItem,
   onUnequipSlot,
+  onOpenCloset,
+  onCheatAddAllToInventory,
+  onReturnAllInventoryToCloset,
 }: CharacterPortraitCellProps) {
   const [mode, setMode] = useState<Cell12Mode>('portrait');
   const [outfitOpen, setOutfitOpen] = useState(false);
@@ -180,7 +193,8 @@ export function CharacterPortraitCell({
     [equippedEntries]
   );
 
-  const storedByCategory = useMemo(() => {
+  // Only items currently carried in Lily's Inventory (not in the Closet)
+  const carriedByCategory = useMemo(() => {
     const map: Record<ClothingCategory, ClothingItem[]> = {
       jackets: [],
       dresses: [],
@@ -203,8 +217,8 @@ export function CharacterPortraitCell({
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
 
-  // All owned clothing items grouped by clothing category (and filtered by search if active)
-  const ownedClothingByCategory = useMemo(() => {
+  // Clothing items on Lily's person (currently worn + carried in Inventory)
+  const onPersonClothingByCategory = useMemo(() => {
     const combinedIds = Array.from(
       new Set([
         ...Object.values(wardrobe.equipped).filter((id): id is string => Boolean(id)),
@@ -238,14 +252,16 @@ export function CharacterPortraitCell({
     return map;
   }, [wardrobe.equipped, wardrobe.inventoryIds, normalizedQuery]);
 
-  const totalClothingCount = useMemo(
+  const totalOnPersonClothingCount = useMemo(
     () =>
       CLOTHING_CATEGORIES.reduce(
-        (sum, cat) => sum + ownedClothingByCategory[cat.id].length,
+        (sum, cat) => sum + onPersonClothingByCategory[cat.id].length,
         0
       ),
-    [ownedClothingByCategory]
+    [onPersonClothingByCategory]
   );
+
+  const canAccessCloset = isAtLilyCloset || cheatMode;
 
   return (
     <section
@@ -370,7 +386,7 @@ export function CharacterPortraitCell({
               {outfitOpen && (
                 <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] p-2">
                   {equippedEntries.map(({ category, item }) => {
-                    const availableStored = storedByCategory[category.id];
+                    const availableCarried = carriedByCategory[category.id];
                     const isPickerOpen = pickerCategory === category.id;
 
                     return (
@@ -396,7 +412,7 @@ export function CharacterPortraitCell({
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1">
-                            {availableStored.length > 0 && (
+                            {availableCarried.length > 0 && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -404,7 +420,7 @@ export function CharacterPortraitCell({
                                     cur === category.id ? null : category.id
                                   )
                                 }
-                                title={`Choose ${category.label.toLowerCase()} from inventory`}
+                                title={`Choose ${category.label.toLowerCase()} from carried inventory`}
                                 className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-[var(--accent-primary)] bg-[var(--surface-control)] px-1.5 py-1 text-[10px] font-bold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-cell-hover)]"
                               >
                                 <PlusCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -419,7 +435,7 @@ export function CharacterPortraitCell({
                                   onUnequipSlot(category.id);
                                   if (isPickerOpen) setPickerCategory(null);
                                 }}
-                                title={`Remove ${item.name}`}
+                                title={`Remove ${item.name} into Inventory`}
                                 className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-control)] px-1.5 py-1 text-[10px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
                               >
                                 <MinusCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -429,10 +445,10 @@ export function CharacterPortraitCell({
                           </div>
                         </div>
 
-                        {/* Inline Add/Swap Picker for this clothing slot */}
-                        {isPickerOpen && availableStored.length > 0 && (
+                        {/* Inline Add/Swap Picker for this clothing slot (from carried Inventory) */}
+                        {isPickerOpen && availableCarried.length > 0 && (
                           <div className="cell-scroll mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto border-t border-[var(--border-subtle)] pt-1.5 pr-0.5">
-                            {availableStored.map((candidate) => (
+                            {availableCarried.map((candidate) => (
                               <button
                                 key={candidate.id}
                                 type="button"
@@ -458,7 +474,7 @@ export function CharacterPortraitCell({
               )}
             </div>
 
-            {/* Expandable Section 2: Inventory (Organized by Collapsible Categories) */}
+            {/* Expandable Section 2: Inventory (Carried on Lily's Person) */}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
               <button
                 type="button"
@@ -470,7 +486,7 @@ export function CharacterPortraitCell({
                   Inventory
                 </span>
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-[var(--ink-muted)]">
-                  <span>{totalClothingCount}</span>
+                  <span>{totalOnPersonClothingCount}</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 transition-transform duration-200 ${
                       inventoryOpen ? 'rotate-180' : ''
@@ -492,7 +508,7 @@ export function CharacterPortraitCell({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search items or tags..."
+                      placeholder="Search carried items..."
                       aria-label="Search inventory"
                       className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--surface-cell)] py-1 pl-6 pr-6 text-[11px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                     />
@@ -508,7 +524,7 @@ export function CharacterPortraitCell({
                     )}
                   </div>
 
-                  {/* Inventory Group: Clothing (Collapsible, with Collapsible Sub-Categories) */}
+                  {/* Inventory Group: Clothing (Only Worn + Carried Items) */}
                   <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-cell)]">
                     <button
                       type="button"
@@ -520,7 +536,7 @@ export function CharacterPortraitCell({
                         Clothing
                       </span>
                       <span className="flex items-center gap-1 text-[10px] font-semibold tabular-nums text-[var(--ink-muted)]">
-                        <span>{totalClothingCount}</span>
+                        <span>{totalOnPersonClothingCount}</span>
                         <ChevronDown
                           className={`h-3 w-3 transition-transform duration-200 ${
                             isSearching || openGroups.clothing ? 'rotate-180' : ''
@@ -533,7 +549,7 @@ export function CharacterPortraitCell({
                     {(isSearching || openGroups.clothing) && (
                       <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] p-1.5">
                         {CLOTHING_CATEGORIES.map((cat) => {
-                          const items = ownedClothingByCategory[cat.id];
+                          const items = onPersonClothingByCategory[cat.id];
                           if (isSearching && items.length === 0) return null;
                           const isCategoryOpen =
                             isSearching || openClothingCategories[cat.id];
@@ -584,7 +600,7 @@ export function CharacterPortraitCell({
                                             </div>
                                             <div className="truncate text-[10px] text-[var(--ink-muted)]">
                                               {item.tier ? `${item.tier} · ` : ''}
-                                              {isWorn ? 'Wearing' : 'Stored'}
+                                              {isWorn ? 'Wearing' : 'Carried'}
                                             </div>
                                           </div>
 
@@ -620,7 +636,7 @@ export function CharacterPortraitCell({
                                     })
                                   ) : (
                                     <div className="rounded-md border border-dashed border-[var(--border-subtle)] px-2 py-2 text-center text-[10px] text-[var(--ink-muted)]">
-                                      No {cat.pluralLabel.toLowerCase()} stored.
+                                      None carried (check Lily&apos;s Closet).
                                     </div>
                                   )}
                                 </div>
@@ -629,9 +645,9 @@ export function CharacterPortraitCell({
                           );
                         })}
 
-                        {isSearching && totalClothingCount === 0 && (
+                        {isSearching && totalOnPersonClothingCount === 0 && (
                           <div className="rounded-md border border-dashed border-[var(--border-subtle)] px-2 py-2.5 text-center text-[11px] text-[var(--ink-muted)]">
-                            No matching items found.
+                            No matching carried items.
                           </div>
                         )}
                       </div>
@@ -675,6 +691,58 @@ export function CharacterPortraitCell({
                         </div>
                       );
                     })}
+                </div>
+              )}
+            </div>
+
+            {/* Closet Status & Cheat Mode Shortcuts */}
+            <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-2.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[var(--ink-secondary)]">
+                  Lily&apos;s Closet
+                </span>
+                <span className="tabular-nums text-[var(--ink-muted)]">
+                  {wardrobe.closetIds.length} stored
+                </span>
+              </div>
+
+              {canAccessCloset ? (
+                <button
+                  type="button"
+                  onClick={onOpenCloset}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--accent-primary)] bg-[var(--surface-control)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--ink-primary)] shadow-[var(--glow-btn)] transition-colors hover:bg-[var(--surface-cell-hover)]"
+                >
+                  <DoorOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Open Lily&apos;s Closet</span>
+                </button>
+              ) : (
+                <p className="text-[10px] leading-snug text-[var(--ink-muted)]">
+                  Visit Lily&apos;s Residence → Lily Closet to swap or pack clothes.
+                </p>
+              )}
+
+              {cheatMode && (
+                <div className="mt-0.5 flex flex-wrap gap-1 border-t border-[var(--border-subtle)] pt-1.5">
+                  {wardrobe.closetIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={onCheatAddAllToInventory}
+                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-[var(--accent-primary)] bg-[var(--surface-control)] px-2 py-1 text-[10px] font-bold text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-cell-hover)]"
+                    >
+                      <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Add All Clothes</span>
+                    </button>
+                  )}
+                  {wardrobe.inventoryIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={onReturnAllInventoryToCloset}
+                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-control)] px-2 py-1 text-[10px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
+                    >
+                      <PackageMinus className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Return to Closet</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

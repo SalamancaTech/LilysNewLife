@@ -14,6 +14,7 @@ export interface GameSettings {
   darkMode: boolean;
   nsfwEnabled: boolean;
   devMode: boolean;
+  cheatMode: boolean;
 }
 
 export interface ClockStage {
@@ -29,6 +30,7 @@ export type GameModalId =
   | 'map'
   | 'sub-locations'
   | 'weather'
+  | 'closet'
   | 'save-game'
   | 'load-game'
   | 'info';
@@ -236,7 +238,27 @@ export interface ClothingItem {
 
 export interface WardrobeState {
   equipped: Record<ClothingCategory, string | null>;
+  /** Clothing items currently carried on Lily's person (Inventory) */
   inventoryIds: string[];
+  /** Clothing items stored at home in Lily's Closet (Location 1.2) */
+  closetIds: string[];
+}
+
+export type DiaryEntryCategory =
+  | 'morning'
+  | 'travel'
+  | 'outfit'
+  | 'interaction'
+  | 'finance'
+  | 'note';
+
+export interface DiaryEntry {
+  id: string;
+  day: number;
+  stageName: string;
+  category: DiaryEntryCategory;
+  text: string;
+  npcId?: string;
 }
 
 export interface GameSaveSnapshot {
@@ -248,6 +270,7 @@ export interface GameSaveSnapshot {
   npcScores: Record<string, RelationalScores>;
   weather?: ActiveWeatherState;
   wardrobe?: WardrobeState;
+  diaryEntries?: DiaryEntry[];
 }
 
 export interface SaveSlotRecord {

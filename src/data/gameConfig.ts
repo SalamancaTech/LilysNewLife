@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   darkMode: false,
   nsfwEnabled: false,
   devMode: false,
+  cheatMode: false,
 };
 
 export const FONT_OPTIONS: ReadonlyArray<{ value: FontFamilyValue; label: string }> = [
@@ -293,9 +294,9 @@ export const GAME_CELLS: Record<number, CellDefinition> = {
   },
   21: {
     id: 21,
-    label: 'People Nearby',
+    label: 'Diary & NPC',
     slot: 'sidebar',
-    visualHint: 'Active location NPC roster preview',
-    infoHint: 'Characters present here and relational summary',
+    visualHint: 'Daily event diary log and active interacting NPC portrait',
+    infoHint: 'Daily event diary log, or active NPC portrait during interactions',
   },
 };

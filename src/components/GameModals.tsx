@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type {
   ActiveLocationState,
   ActiveWeatherState,
+  ClothingCategory,
   FinanceState,
   GameModalId,
   GameSettings,
@@ -10,9 +11,11 @@ import type {
   RelationalScoreKey,
   RelationalScores,
   SaveSlotRecord,
+  WardrobeState,
 } from '../types/game';
 import { usePresenceTransition } from '../utils/usePresenceTransition';
 import { CharactersModalView } from './CharactersModalView';
+import { ClosetModalView } from './ClosetModalView';
 import { FinancesModalView } from './FinancesModalView';
 import { MapModalView, SubLocationsModalView } from './LocationModals';
 import { SaveLoadModalView } from './SaveLoadModalView';
@@ -29,6 +32,7 @@ interface GameModalsProps {
   currentLocationTemp: number;
   isCurrentLocationIndoor: boolean;
   finances: FinanceState;
+  wardrobe: WardrobeState;
   npcScores: Record<string, RelationalScores>;
   selectedNpcId: string | null;
   saveSlots: Record<string, SaveSlotRecord>;
@@ -38,6 +42,15 @@ interface GameModalsProps {
   onAdjustBalance: (delta: number, label: string) => void;
   onAdjustNpcScore: (npcId: string, key: RelationalScoreKey, delta: number) => void;
   onRerollWeather: () => void;
+  onEquipClothing: (itemId: string) => void;
+  onUnequipClothingSlot: (
+    category: ClothingCategory,
+    destination?: 'inventory' | 'closet'
+  ) => void;
+  onMoveClosetToInventory: (itemId: string) => void;
+  onMoveInventoryToCloset: (itemId: string) => void;
+  onCheatAddAllToInventory: () => void;
+  onReturnAllInventoryToCloset: () => void;
   onSaveSlot: (slotId: string, label: string) => void;
   onLoadSlot: (slot: SaveSlotRecord) => void;
   onDeleteSlot: (slotId: string) => void;
@@ -48,7 +61,14 @@ interface GameModalsProps {
 }
 
 const LARGE_MODAL_TITLES: Record<
-  'finances' | 'characters' | 'map' | 'sub-locations' | 'weather' | 'save-game' | 'load-game',
+  | 'finances'
+  | 'characters'
+  | 'map'
+  | 'sub-locations'
+  | 'weather'
+  | 'closet'
+  | 'save-game'
+  | 'load-game',
   string
 > = {
   finances: 'Finances',
@@ -56,6 +76,7 @@ const LARGE_MODAL_TITLES: Record<
   map: 'Map',
   'sub-locations': 'Areas',
   weather: 'Weather & Mood',
+  closet: "Lily's Closet",
   'save-game': 'Save Game',
   'load-game': 'Load Game',
 };
@@ -70,6 +91,7 @@ export function GameModals({
   currentLocationTemp,
   isCurrentLocationIndoor,
   finances,
+  wardrobe,
   npcScores,
   selectedNpcId,
   saveSlots,
@@ -79,6 +101,12 @@ export function GameModals({
   onAdjustBalance,
   onAdjustNpcScore,
   onRerollWeather,
+  onEquipClothing,
+  onUnequipClothingSlot,
+  onMoveClosetToInventory,
+  onMoveInventoryToCloset,
+  onCheatAddAllToInventory,
+  onReturnAllInventoryToCloset,
   onSaveSlot,
   onLoadSlot,
   onDeleteSlot,
@@ -128,6 +156,7 @@ export function GameModals({
     currentModal === 'map' ||
     currentModal === 'sub-locations' ||
     currentModal === 'weather' ||
+    currentModal === 'closet' ||
     currentModal === 'save-game' ||
     currentModal === 'load-game';
 
@@ -281,6 +310,19 @@ export function GameModals({
               isCurrentLocationIndoor={isCurrentLocationIndoor}
               devMode={settings.devMode}
               onRerollWeather={onRerollWeather}
+            />
+          )}
+
+          {currentModal === 'closet' && (
+            <ClosetModalView
+              wardrobe={wardrobe}
+              cheatMode={settings.cheatMode}
+              onEquipItem={onEquipClothing}
+              onUnequipSlot={onUnequipClothingSlot}
+              onMoveClosetToInventory={onMoveClosetToInventory}
+              onMoveInventoryToCloset={onMoveInventoryToCloset}
+              onCheatAddAllToInventory={onCheatAddAllToInventory}
+              onReturnAllInventoryToCloset={onReturnAllInventoryToCloset}
             />
           )}
 
