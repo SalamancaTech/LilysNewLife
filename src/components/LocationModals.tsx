@@ -5,6 +5,7 @@ import {
   Compass,
   Info,
   List,
+  Lock,
   Map as MapIcon,
   MapPin,
   Search,
@@ -39,6 +40,7 @@ import type {
   ActiveLocationState,
   ActiveWeatherState,
   GameLocation,
+  NavigationGuide,
   NpcProfile,
 } from '../types/game';
 import {
@@ -67,6 +69,7 @@ interface MapModalViewProps {
   activeLocation: ActiveLocationState;
   stageIndex: number;
   weather: ActiveWeatherState;
+  navigationGuide?: NavigationGuide;
   onSelectLocation: (locationId: number, subLocationId: string) => void;
   onInspectNpc?: (npcId: string) => void;
 }
@@ -120,6 +123,7 @@ function LocationDetailPopup({
   activeLocation,
   stageIndex,
   weather,
+  navigationGuide,
   phase,
   onClose,
   onSelectLocation,
@@ -129,6 +133,7 @@ function LocationDetailPopup({
   activeLocation: ActiveLocationState;
   stageIndex: number;
   weather: ActiveWeatherState;
+  navigationGuide?: NavigationGuide;
   phase: PresencePhase;
   onClose: () => void;
   onSelectLocation: (locationId: number, subLocationId: string) => void;
@@ -207,7 +212,14 @@ function LocationDetailPopup({
   const customStats = subMeta?.stats ?? locationMeta?.stats ?? null;
 
   const isCurrentMain = location.id === activeLocation.locationId;
-  const defaultSubId = location.subLocations[0]?.id ?? `${location.id}.1`;
+  const isLocAllowed =
+    !navigationGuide?.allowedLocationIds ||
+    navigationGuide.allowedLocationIds.includes(location.id);
+  const allowedSubsForLoc = navigationGuide?.allowedSubLocationIds?.[location.id] ?? null;
+  const firstAllowedSubId = allowedSubsForLoc?.[0] ?? location.subLocations[0]?.id ?? `${location.id}.1`;
+  const targetSubId = inspectedSub?.id ?? firstAllowedSubId;
+  const isTargetSubAllowed =
+    isLocAllowed && (!allowedSubsForLoc || allowedSubsForLoc.includes(targetSubId));
 
   return (
     <div
@@ -240,17 +252,30 @@ function LocationDetailPopup({
               {location.subLocations.length} sub-locations
               {isCurrentMain ? ' · Current Location' : ''}
             </p>
+            {!isTargetSubAllowed && navigationGuide?.lockReason && (
+              <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{navigationGuide.lockReason}</span>
+              </p>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                onSelectLocation(location.id, inspectedSub?.id ?? defaultSubId)
-              }
-              className="gel-btn cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+              disabled={!isTargetSubAllowed}
+              onClick={() => onSelectLocation(location.id, targetSubId)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                isTargetSubAllowed
+                  ? 'gel-btn cursor-pointer'
+                  : 'cursor-not-allowed border border-[var(--border-subtle)] bg-[var(--surface-slot)] text-[var(--ink-muted)] opacity-65'
+              }`}
             >
-              {inspectedSub ? `Go to ${inspectedSub.name}` : 'Travel Here'}
+              {!isTargetSubAllowed
+                ? 'Locked'
+                : inspectedSub
+                  ? `Go to ${inspectedSub.name}`
+                  : 'Travel Here'}
             </button>
             <button
               type="button"
@@ -298,13 +323,21 @@ function LocationDetailPopup({
                 const isSelected = selectedSubId === sub.id;
                 const isCurrentArea =
                   isCurrentMain && sub.id === activeLocation.subLocationId;
+                const isSubAllowed =
+                  isLocAllowed &&
+                  (!allowedSubsForLoc || allowedSubsForLoc.includes(sub.id));
+                const isRecommendedSub = Boolean(
+                  navigationGuide?.recommendedSubLocationIds.includes(sub.id)
+                );
                 return (
                   <div
                     key={sub.id}
                     className={`flex items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors ${
                       isSelected
                         ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] shadow-[var(--glow-btn)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] hover:border-[var(--accent-primary)]'
+                        : isRecommendedSub
+                          ? 'border-[var(--accent-primary)] bg-[var(--surface-cell)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] hover:border-[var(--accent-primary)]'
                     }`}
                   >
                     <button
@@ -322,14 +355,17 @@ function LocationDetailPopup({
 
                     <button
                       type="button"
+                      disabled={!isSubAllowed}
                       onClick={() => onSelectLocation(location.id, sub.id)}
-                      className={`shrink-0 cursor-pointer rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                        isCurrentArea
-                          ? 'border-[var(--accent-primary)] bg-[var(--surface-control)] text-[var(--ink-primary)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--surface-slot)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
+                      className={`shrink-0 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                        !isSubAllowed
+                          ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--surface-slot)] text-[var(--ink-muted)] opacity-60'
+                          : isCurrentArea
+                            ? 'cursor-pointer border-[var(--accent-primary)] bg-[var(--surface-control)] text-[var(--ink-primary)]'
+                            : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--surface-slot)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
                       }`}
                     >
-                      {isCurrentArea ? 'Here' : 'Travel'}
+                      {!isSubAllowed ? 'Locked' : isCurrentArea ? 'Here' : 'Travel'}
                     </button>
                   </div>
                 );
@@ -478,6 +514,7 @@ export function MapModalView({
   activeLocation,
   stageIndex,
   weather,
+  navigationGuide,
   onSelectLocation,
   onInspectNpc,
 }: MapModalViewProps) {
@@ -524,6 +561,20 @@ export function MapModalView({
 
   return (
     <div className="relative flex flex-1 min-h-0 flex-col gap-2.5">
+      {navigationGuide?.active && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2 text-xs">
+          <span className="font-bold text-[var(--ink-primary)]">
+            {navigationGuide.segmentLabel}
+            <span className="mx-1.5 font-normal text-[var(--ink-muted)]" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-semibold text-[var(--ink-secondary)]">
+              {navigationGuide.objectiveSummary}
+            </span>
+          </span>
+        </div>
+      )}
+
       {/* Top Bar: Current Location Breadcrumb + Hover Readout + View Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--ink-secondary)] sm:text-sm">
@@ -595,6 +646,13 @@ export function MapModalView({
                 const loc = getLocationById(spot.locationId);
                 const isCurrent = loc.id === activeLocation.locationId;
                 const isHovered = loc.id === hoveredLocationId;
+                const isAllowed =
+                  !navigationGuide?.allowedLocationIds ||
+                  navigationGuide.allowedLocationIds.includes(loc.id);
+                const isRecommended = Boolean(
+                  navigationGuide?.active &&
+                    navigationGuide.recommendedLocationIds.includes(loc.id)
+                );
                 const npcCount = INITIAL_NPCS.filter((n) =>
                   isNpcAtLocationAtStage(n, loc.id, stageIndex)
                 ).length;
@@ -616,8 +674,8 @@ export function MapModalView({
                         cur === spot.locationId ? null : cur
                       )
                     }
-                    title={`#${loc.id} ${loc.name}${loc.subtitle ? ` — ${loc.subtitle}` : ''}`}
-                    aria-label={`Location ${loc.id}: ${loc.name}${loc.subtitle ? `, ${loc.subtitle}` : ''}${isCurrent ? ' (Current location)' : ''}`}
+                    title={`#${loc.id} ${loc.name}${loc.subtitle ? ` — ${loc.subtitle}` : ''}${!isAllowed ? ` (Locked: ${navigationGuide?.lockReason ?? ''})` : isRecommended ? ' (Day 1 Objective)' : ''}`}
+                    aria-label={`Location ${loc.id}: ${loc.name}${loc.subtitle ? `, ${loc.subtitle}` : ''}${isCurrent ? ' (Current location)' : ''}${!isAllowed ? ' (Locked)' : ''}`}
                     style={{
                       left: `${spot.left}%`,
                       top: `${spot.top}%`,
@@ -625,11 +683,15 @@ export function MapModalView({
                       height: `${spot.height}%`,
                     }}
                     className={`group absolute cursor-pointer transition-all duration-150 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-white ${
-                      isCurrent
-                        ? 'z-10 bg-white/15 ring-3 ring-inset ring-white shadow-[inset_0_0_16px_rgba(255,255,255,0.65)]'
-                        : isHovered
-                          ? 'z-10 bg-white/25 ring-2 ring-inset ring-white/95'
-                          : 'bg-transparent hover:bg-white/25'
+                      isRecommended
+                        ? 'z-10 bg-amber-300/25 ring-3 ring-inset ring-amber-300 shadow-[inset_0_0_16px_rgba(252,211,77,0.55)] hover:bg-amber-300/35'
+                        : !isAllowed
+                          ? 'bg-black/45 hover:bg-black/35'
+                          : isCurrent
+                            ? 'z-10 bg-white/15 ring-3 ring-inset ring-white shadow-[inset_0_0_16px_rgba(255,255,255,0.65)]'
+                            : isHovered
+                              ? 'z-10 bg-white/25 ring-2 ring-inset ring-white/95'
+                              : 'bg-transparent hover:bg-white/25'
                     }`}
                   >
                     {isCurrent && (
@@ -637,11 +699,18 @@ export function MapModalView({
                         aria-hidden="true"
                         className="pointer-events-none absolute top-1 right-1 flex h-2.5 w-2.5"
                       >
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-80" />
                         <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white shadow" />
                       </span>
                     )}
-                    {npcCount > 0 && (
+                    {!isAllowed && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1 left-1 rounded bg-black/75 p-0.5 text-white/85"
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                    {npcCount > 0 && isAllowed && (
                       <span
                         aria-hidden="true"
                         className="pointer-events-none absolute right-1 bottom-1 hidden rounded bg-black/70 px-1 py-0.5 text-[9px] font-bold leading-none text-white sm:inline-block"
@@ -739,6 +808,7 @@ export function MapModalView({
           activeLocation={activeLocation}
           stageIndex={stageIndex}
           weather={weather}
+          navigationGuide={navigationGuide}
           phase={popupPhase}
           onClose={() => setPopupLocationId(null)}
           onSelectLocation={(locId, subId) => {
@@ -754,6 +824,7 @@ export function MapModalView({
 
 interface SubLocationsModalViewProps {
   activeLocation: ActiveLocationState;
+  navigationGuide?: NavigationGuide;
   onSelectSubLocation: (subLocationId: string) => void;
   onOpenFullMap: () => void;
 }
@@ -764,6 +835,7 @@ interface SubLocationsModalViewProps {
  */
 export function SubLocationsModalView({
   activeLocation,
+  navigationGuide,
   onSelectSubLocation,
   onOpenFullMap,
 }: SubLocationsModalViewProps) {
@@ -772,9 +844,25 @@ export function SubLocationsModalView({
     currentLocation,
     activeLocation.subLocationId
   );
+  const allowedSubs =
+    navigationGuide?.allowedSubLocationIds?.[currentLocation.id] ?? null;
 
   return (
     <div className="flex flex-1 min-h-0 flex-col gap-3">
+      {navigationGuide?.active && (
+        <div className="border-b border-[var(--border-subtle)] pb-2 text-xs">
+          <span className="font-bold text-[var(--ink-primary)]">
+            {navigationGuide.segmentLabel}
+          </span>
+          <span className="mx-1.5 text-[var(--ink-muted)]" aria-hidden="true">
+            ·
+          </span>
+          <span className="font-semibold text-[var(--ink-secondary)]">
+            {navigationGuide.objectiveSummary}
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-base font-bold">
@@ -807,15 +895,26 @@ export function SubLocationsModalView({
       <div className="cell-scroll grid flex-1 min-h-0 content-start grid-cols-1 gap-2.5 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3 sm:grid-cols-2">
         {currentLocation.subLocations.map((sub) => {
           const isCurrent = sub.id === activeLocation.subLocationId;
+          const isAllowed = !allowedSubs || allowedSubs.includes(sub.id);
+          const isRecommended = Boolean(
+            navigationGuide?.active &&
+              navigationGuide.recommendedSubLocationIds.includes(sub.id)
+          );
           return (
             <button
               key={sub.id}
               type="button"
+              disabled={!isAllowed}
               onClick={() => onSelectSubLocation(sub.id)}
-              className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all duration-150 ${
-                isCurrent
-                  ? 'border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] shadow-[var(--glow-btn)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--surface-cell)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
+              title={!isAllowed ? navigationGuide?.lockReason : undefined}
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all duration-150 ${
+                !isAllowed
+                  ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--surface-slot)] opacity-55'
+                  : isCurrent
+                    ? 'cursor-pointer border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] shadow-[var(--glow-btn)]'
+                    : isRecommended
+                      ? 'cursor-pointer border-[var(--accent-primary)] bg-[var(--surface-cell)] hover:bg-[var(--surface-cell-hover)]'
+                      : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--surface-cell)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
@@ -824,8 +923,17 @@ export function SubLocationsModalView({
                 </span>
                 <span className="truncate">{sub.name}</span>
               </span>
-              <span className="shrink-0 text-xs font-semibold text-[var(--ink-secondary)]">
-                {isCurrent ? 'Current' : 'Go'}
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                {!isAllowed && <Lock className="h-3 w-3 opacity-75" aria-hidden="true" />}
+                <span>
+                  {!isAllowed
+                    ? 'Locked'
+                    : isCurrent
+                      ? 'Current'
+                      : isRecommended
+                        ? 'Objective'
+                        : 'Go'}
+                </span>
               </span>
             </button>
           );

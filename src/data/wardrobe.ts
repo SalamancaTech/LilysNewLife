@@ -185,6 +185,23 @@ export const CLOTHING_CATALOG: ReadonlyArray<ClothingItem> = [
     heatStress: 30,
     description: 'Noir detective energy. Keeps the rain off the silk.',
   },
+  {
+    id: 'item_uniform_coffee_apron',
+    name: "Sleepy Sandra's Barista Apron",
+    category: 'jackets',
+    assetFolder: 'assets/character/outfit-layers/jackets/item_uniform_coffee_apron',
+    tier: 'Work Uniform',
+    layering: 'overlay',
+    tags: ['UNIFORM', 'WORK', 'COFFEE_SHOP'],
+    exposure: 0,
+    insulation: 10,
+    heatStress: 8,
+    support: 15,
+    mobility: 0,
+    description:
+      "Espresso-brown work apron embroidered with Sleepy Sandra's crest. Required for counter shifts.",
+    unlockOnly: true,
+  },
 
   // =========================================================================
   // II. FULL BODY SETS (Dresses, Overalls, Rompers & Specialty) — 10 items
@@ -1459,6 +1476,17 @@ function normalizePresets(savedPresets?: OutfitPreset[] | null): OutfitPreset[] 
   return [...missingDefaults, ...sanitized];
 }
 
+export const INTRO_WAKEUP_OUTFIT: Readonly<Record<ClothingCategory, string | null>> = {
+  jackets: null,
+  dresses: null,
+  tops: 'item_top_graphictee',
+  bottoms: null,
+  bras: null,
+  panties: 'item_und_bot_boxers',
+  shoes: null,
+  accessories: null,
+};
+
 export function createInitialWardrobe(): WardrobeState {
   const equipped: Record<ClothingCategory, string | null> = {
     ...DEFAULT_EQUIPPED_OUTFIT,
@@ -1468,16 +1496,53 @@ export function createInitialWardrobe(): WardrobeState {
     Object.values(equipped).filter((id): id is string => Boolean(id))
   );
 
-  // Start with all unworn clothing stored in Lily's Closet (Location 1.2)
-  const closetIds = CLOTHING_CATALOG.map((item) => item.id).filter(
-    (id) => !equippedSet.has(id)
-  );
+  // Start with all unworn starter clothing stored in Lily's Closet (Location 1.2)
+  const closetIds = CLOTHING_CATALOG.filter((item) => !item.unlockOnly)
+    .map((item) => item.id)
+    .filter((id) => !equippedSet.has(id));
 
   return {
     equipped,
     inventoryIds: [],
     closetIds,
     presets: cloneDefaultPresets(),
+  };
+}
+
+export function createIntroWakeupWardrobe(): WardrobeState {
+  const equipped: Record<ClothingCategory, string | null> = {
+    ...INTRO_WAKEUP_OUTFIT,
+  };
+  const equippedSet = new Set(
+    Object.values(equipped).filter((id): id is string => Boolean(id))
+  );
+  const closetIds = CLOTHING_CATALOG.filter((item) => !item.unlockOnly)
+    .map((item) => item.id)
+    .filter((id) => !equippedSet.has(id));
+
+  return {
+    equipped,
+    inventoryIds: [],
+    closetIds,
+    presets: cloneDefaultPresets(),
+  };
+}
+
+/**
+ * Grants a specific clothing item (gift, purchase, or unlocked work uniform) directly
+ * into Lily's carried Inventory so she can equip it anywhere immediately.
+ */
+export function grantWardrobeItemToInventory(
+  wardrobe: WardrobeState,
+  itemId: string
+): WardrobeState {
+  if (!getClothingItemById(itemId)) return wardrobe;
+  const alreadyEquipped = Object.values(wardrobe.equipped).includes(itemId);
+  if (alreadyEquipped) return wardrobe;
+  return {
+    ...wardrobe,
+    inventoryIds: Array.from(new Set([itemId, ...wardrobe.inventoryIds])),
+    closetIds: wardrobe.closetIds.filter((id) => id !== itemId),
   };
 }
 
@@ -1561,11 +1626,11 @@ export function normalizeWardrobeState(
     )
   );
 
-  // Backfill any newly added catalog items into Lily's Closet
+  // Backfill any newly added non-unlockOnly catalog items into Lily's Closet
   const knownIds = new Set([...equippedSet, ...validInventory, ...validCloset]);
-  const newlyAddedIds = CLOTHING_CATALOG.map((item) => item.id).filter(
-    (id) => !knownIds.has(id)
-  );
+  const newlyAddedIds = CLOTHING_CATALOG.filter((item) => !item.unlockOnly)
+    .map((item) => item.id)
+    .filter((id) => !knownIds.has(id));
 
   return {
     equipped: finalEquipped,

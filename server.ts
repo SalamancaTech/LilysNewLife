@@ -215,6 +215,12 @@ async function startServer() {
         );
       }
 
+      if (typeof context.archetypeLabel === 'string' && context.archetypeLabel.trim()) {
+        promptLines.push(`LILY'S ARCHETYPE: ${context.archetypeLabel.slice(0, 80)}`);
+      }
+      if (typeof context.storyDirective === 'string' && context.storyDirective.trim()) {
+        promptLines.push(`ACTIVE SCENE DIRECTIVE: ${context.storyDirective.slice(0, 600)}`);
+      }
       if (typeof context.outfitSummary === 'string' && context.outfitSummary.trim()) {
         promptLines.push(`LILY'S OUTFIT & STATE: ${context.outfitSummary.slice(0, 400)}`);
       }

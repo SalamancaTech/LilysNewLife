@@ -242,6 +242,8 @@ export interface ClothingItem {
   description?: string;
   /** Optional PNG filename inside public/<assetFolder>/ */
   layerImage?: string;
+  /** If true, item is unlocked through gameplay (e.g., job uniform) rather than starting in Lily's Closet */
+  unlockOnly?: boolean;
 }
 
 export interface OutfitPreset {
@@ -319,6 +321,108 @@ export interface DiaryEntry {
   npcId?: string;
 }
 
+export type PlayerArchetype =
+  | 'shy'
+  | 'confident'
+  | 'prudish'
+  | 'sensual'
+  | 'timid'
+  | 'tough';
+
+export type Day1Segment = 'intro' | 'dawn' | 'day' | 'evening' | 'complete';
+
+export type Day1EveningVenue =
+  | 'boutique'
+  | 'nightclub'
+  | 'bar'
+  | 'mitch'
+  | 'ashley';
+
+export type Day1SlotNumber = 1 | 2 | 3;
+
+export interface Day1StoryLogEntry {
+  id: string;
+  segment: Day1Segment;
+  slot: Day1SlotNumber;
+  speaker?: string;
+  title: string;
+  body: string;
+  outcome?: string;
+  tone?: 'neutral' | 'success' | 'warning';
+}
+
+export interface Day1StoryState {
+  active: boolean;
+  segment: Day1Segment;
+  slot: Day1SlotNumber;
+  archetype: PlayerArchetype | null;
+  activeBuffLabel: string | null;
+  fridgeMealStat: string | null;
+  intro: {
+    visitedMirror: boolean;
+    openedCloset: boolean;
+    dressedForDay: boolean;
+    kitchenDone: boolean;
+  };
+  dawn: {
+    firstAnchor: 'mitch' | 'ashley' | null;
+    firstAnchorDone: boolean;
+    secondAnchorDone: boolean;
+    ashleyGiftItemId: string | null;
+    hiredByVeronica: boolean;
+    uniformEquipped: boolean;
+  };
+  dayShift: {
+    /** 0..2 for 3 customers per counter slot */
+    customerIndex: number;
+    seenCustomerIds: string[];
+    activeCustomerId: string | null;
+    activePrompt: string | null;
+    activeCheckStat: number | null;
+    morningPasses: number;
+    rushPasses: number;
+    jaxDone: boolean;
+    paidOut: boolean;
+  };
+  evening: {
+    venue: Day1EveningVenue | null;
+    cameFromFailedClub: boolean;
+    bouncerResolved: boolean;
+    vipUnlocked: boolean;
+    clubArea: 'dancefloor' | 'bar' | 'vip' | null;
+    barSpot: 'daliah' | 'damian' | 'both' | 'bar' | 'helena' | 'ramone' | null;
+    boutiqueItemId: string | null;
+    boutiqueDiscount: number;
+    boutiqueBought: boolean;
+    streamRole: 'join' | 'watch' | null;
+    streamScore: number;
+    streamFallout: boolean;
+    slot1Done: boolean;
+    slot2Done: boolean;
+    slot3Done: boolean;
+  };
+  storyLog: Day1StoryLogEntry[];
+}
+
+export interface NavigationGuide {
+  active: boolean;
+  segmentLabel: string;
+  objectiveSummary: string;
+  allowedLocationIds: number[] | null;
+  allowedSubLocationIds: Record<number, string[]> | null;
+  recommendedLocationIds: number[];
+  recommendedSubLocationIds: string[];
+  lockReason: string;
+}
+
+export interface ContextualActionOption {
+  id: string;
+  label: string;
+  subtext?: string;
+  accent?: 'primary' | 'secondary' | 'success' | 'warning';
+  disabled?: boolean;
+}
+
 export interface GameSaveSnapshot {
   day: number;
   stageIndex: number;
@@ -329,6 +433,7 @@ export interface GameSaveSnapshot {
   weather?: ActiveWeatherState;
   wardrobe?: WardrobeState;
   diaryEntries?: DiaryEntry[];
+  day1Story?: Day1StoryState;
 }
 
 export interface SaveSlotRecord {

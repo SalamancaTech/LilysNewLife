@@ -8,6 +8,7 @@ import type {
   GameModalId,
   GameSettings,
   InfoModalContent,
+  NavigationGuide,
   OutfitEvaluation,
   OutfitPreset,
   RelationalScoreKey,
@@ -40,6 +41,7 @@ interface GameModalsProps {
   npcScores: Record<string, RelationalScores>;
   selectedNpcId: string | null;
   saveSlots: Record<string, SaveSlotRecord>;
+  navigationGuide?: NavigationGuide;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onSelectLocation: (locationId: number, subLocationId: string) => void;
   onSelectSubLocation: (subLocationId: string) => void;
@@ -103,6 +105,7 @@ export function GameModals({
   npcScores,
   selectedNpcId,
   saveSlots,
+  navigationGuide,
   onUpdateSettings,
   onSelectLocation,
   onSelectSubLocation,
@@ -345,6 +348,7 @@ export function GameModals({
               activeLocation={activeLocation}
               stageIndex={stageIndex}
               weather={weather}
+              navigationGuide={navigationGuide}
               onSelectLocation={onSelectLocation}
               onInspectNpc={onInspectNpc}
             />
@@ -353,6 +357,7 @@ export function GameModals({
           {currentModal === 'sub-locations' && (
             <SubLocationsModalView
               activeLocation={activeLocation}
+              navigationGuide={navigationGuide}
               onSelectSubLocation={onSelectSubLocation}
               onOpenFullMap={() => onOpenModal('map')}
             />

@@ -1,4 +1,5 @@
 import { AlertTriangle, Loader2, RotateCcw, Send, Sparkles } from 'lucide-react';
+import type { Day1ContextualPanelConfig } from '../../data/day1Path';
 import { getIntentById, getStanceById } from '../../data/stanceMatrix';
 import type {
   IntentId,
@@ -13,17 +14,21 @@ interface StanceMatrixActionCellProps {
   isLoading: boolean;
   error: string | null;
   result: StanceMatrixResult | null;
+  contextualPanel?: Day1ContextualPanelConfig | null;
+  onContextualAction?: (actionId: string) => void;
+  onUseScriptedFallback?: () => void;
   onSubmit: () => void;
   onChooseOption: (option: StanceMatrixChoice) => void;
   onReset: () => void;
 }
 
 /**
- * Cell 16: Dynamic Stance Matrix submission & 5 AI-generated choice options.
- * - Shows a Submit button ONLY when both a Stance (Cell 15) and Intent (Cell 17)
- *   have been selected and not yet submitted.
- * - Once submitted, the Submit button disappears and Cell 16 displays the 5
- *   AI-generated choices tailored to the pair and current scene/NPC.
+ * Cell 16: Contextual Action Hub & Dynamic Stance Matrix submission panel.
+ * - During Day 1 scripted milestone gates (Archetype mirror, Closet, Kitchen buffs,
+ *   Uniform check, Evening venue/room picks), renders clean direct action buttons.
+ * - During social / skill-check beats and Free Roam, shows Submit ONLY when both
+ *   Stance (15) and Intent (17) are selected, then replaces Submit with the 5 AI
+ *   (or scripted offline fallback) choices.
  */
 export function StanceMatrixActionCell({
   selectedStance,
@@ -31,6 +36,9 @@ export function StanceMatrixActionCell({
   isLoading,
   error,
   result,
+  contextualPanel,
+  onContextualAction,
+  onUseScriptedFallback,
   onSubmit,
   onChooseOption,
   onReset,
@@ -38,6 +46,16 @@ export function StanceMatrixActionCell({
   const stanceDef = getStanceById(selectedStance);
   const intentDef = getIntentById(selectedIntent);
   const bothSelected = Boolean(stanceDef && intentDef);
+
+  const isScriptedGate =
+    contextualPanel &&
+    (contextualPanel.mode === 'scripted' || contextualPanel.mode === 'travel');
+
+  const headerLabel = result
+    ? `${stanceDef?.label ?? result.stanceId.toUpperCase()} × ${intentDef?.label ?? result.intentId.toUpperCase()}`
+    : contextualPanel
+      ? contextualPanel.headerTitle
+      : 'Actions';
 
   return (
     <section
@@ -53,14 +71,10 @@ export function StanceMatrixActionCell({
       >
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="font-bold tabular-nums opacity-80">16</span>
-          <span className="truncate font-bold opacity-85">
-            {result
-              ? `${stanceDef?.label ?? result.stanceId.toUpperCase()} × ${intentDef?.label ?? result.intentId.toUpperCase()}`
-              : 'Actions'}
-          </span>
+          <span className="truncate font-bold opacity-85">{headerLabel}</span>
         </div>
 
-        {(result || error) && !isLoading && (
+        {(result || error) && !isLoading && !isScriptedGate && (
           <button
             type="button"
             onClick={onReset}
@@ -75,7 +89,49 @@ export function StanceMatrixActionCell({
 
       {/* Main Content Area */}
       <div className="flex flex-1 min-h-0 flex-col justify-center overflow-hidden">
-        {isLoading ? (
+        {isScriptedGate ? (
+          <div className="cell-scroll flex flex-1 min-h-0 flex-col gap-1.5 overflow-y-auto pr-0.5">
+            {contextualPanel.helperText && (
+              <p className="px-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                {contextualPanel.helperText}
+              </p>
+            )}
+            <div
+              className={`grid gap-1.5 ${
+                contextualPanel.actions.length >= 4
+                  ? 'grid-cols-1 sm:grid-cols-2'
+                  : 'grid-cols-1'
+              }`}
+            >
+              {contextualPanel.actions.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  disabled={action.disabled}
+                  onClick={() => onContextualAction?.(action.id)}
+                  className={`flex w-full flex-col items-start gap-0.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
+                    action.disabled
+                      ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--surface-slot)] opacity-55'
+                      : action.accent === 'success'
+                        ? 'cursor-pointer border-emerald-500/60 bg-emerald-500/12 hover:bg-emerald-500/20'
+                        : action.accent === 'secondary'
+                          ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--surface-slot)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
+                          : 'cursor-pointer border-[var(--accent-primary)]/70 bg-[var(--surface-control)] hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]'
+                  }`}
+                >
+                  <span className="text-[11px] font-bold leading-snug text-[var(--ink-primary)]">
+                    {action.label}
+                  </span>
+                  {action.subtext && (
+                    <span className="text-[10px] leading-tight text-[var(--ink-muted)]">
+                      {action.subtext}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : isLoading ? (
           <div className="flex flex-col items-center justify-center gap-1.5 text-center">
             <Loader2
               className="h-5 w-5 animate-spin text-[var(--accent-primary)]"
@@ -91,19 +147,31 @@ export function StanceMatrixActionCell({
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="line-clamp-2">{error}</span>
             </div>
-            {bothSelected && (
-              <button
-                type="button"
-                onClick={onSubmit}
-                className="gel-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold"
-              >
-                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Retry</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {bothSelected && (
+                <button
+                  type="button"
+                  onClick={onSubmit}
+                  className="gel-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              )}
+              {bothSelected && onUseScriptedFallback && (
+                <button
+                  type="button"
+                  onClick={onUseScriptedFallback}
+                  className="gel-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Use Scripted Choices</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : result ? (
-          /* Submitted State: Submit button is gone — show the 5 AI options */
+          /* Submitted State: Submit button is gone — show the 5 AI / scripted options */
           <div className="cell-scroll flex flex-1 min-h-0 flex-col gap-1 overflow-y-auto pr-0.5">
             {result.npcPreferenceNote && (
               <div className="flex items-center gap-1 px-1 text-[10px] font-semibold text-[var(--ink-muted)]">
@@ -162,10 +230,29 @@ export function StanceMatrixActionCell({
               <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Submit</span>
             </button>
+            {contextualPanel?.actions && contextualPanel.actions.length > 0 && (
+              <div className="mt-0.5 flex flex-wrap justify-center gap-1.5">
+                {contextualPanel.actions.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    onClick={() => onContextualAction?.(action.id)}
+                    className="cursor-pointer text-[11px] font-semibold text-[var(--ink-secondary)] underline-offset-2 hover:text-[var(--ink-primary)] hover:underline"
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           /* Waiting State: Only show Submit when both wheels have a selection */
-          <div className="flex flex-col items-center justify-center gap-1 px-2 text-center">
+          <div className="flex flex-col items-center justify-center gap-1.5 px-2 text-center">
+            {contextualPanel?.helperText && (
+              <span className="text-[11px] leading-snug text-[var(--ink-secondary)]">
+                {contextualPanel.helperText}
+              </span>
+            )}
             <span className="text-xs font-semibold text-[var(--ink-muted)]">
               {!stanceDef && !intentDef
                 ? 'Choose a Stance (15) & Intent (17)'
@@ -173,6 +260,20 @@ export function StanceMatrixActionCell({
                   ? `Intent: ${intentDef?.label} — now choose a Stance (15)`
                   : `Stance: ${stanceDef.label} — now choose an Intent (17)`}
             </span>
+            {contextualPanel?.actions && contextualPanel.actions.length > 0 && (
+              <div className="mt-0.5 flex flex-wrap justify-center gap-1.5">
+                {contextualPanel.actions.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    onClick={() => onContextualAction?.(action.id)}
+                    className="gel-btn-secondary cursor-pointer rounded-lg px-3 py-1 text-[11px] font-bold"
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

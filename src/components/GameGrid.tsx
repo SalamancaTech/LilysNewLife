@@ -20,14 +20,21 @@ import {
   getWeatherEventById,
   getWeatherTempShift,
 } from '../data/weather';
+import {
+  type Day1ContextualPanelConfig,
+  getArchetypeById,
+  getDay1ClockBadgeLabel,
+} from '../data/day1Path';
 import type {
   ActiveLocationState,
   ActiveWeatherState,
   ClothingCategory,
+  Day1StoryState,
   DiaryEntry,
   FinanceState,
   GameModalId,
   IntentId,
+  NavigationGuide,
   OutfitEvaluation,
   StanceId,
   StanceMatrixChoice,
@@ -62,6 +69,9 @@ interface GameGridProps {
   stanceMatrixLoading: boolean;
   stanceMatrixError: string | null;
   stanceMatrixResult: StanceMatrixResult | null;
+  day1Story: Day1StoryState;
+  navigationGuide: NavigationGuide;
+  contextualPanel: Day1ContextualPanelConfig | null;
   latestActionBeat: {
     id: string;
     pairLabel: string;
@@ -85,6 +95,8 @@ interface GameGridProps {
   onSelectStance: (stance: StanceId | null) => void;
   onSelectIntent: (intent: IntentId | null) => void;
   onSubmitStanceMatrix: () => void;
+  onUseScriptedFallback: () => void;
+  onContextualAction: (actionId: string) => void;
   onChooseStanceOption: (option: StanceMatrixChoice) => void;
   onResetStanceMatrix: () => void;
   onOpenModal: (modal: GameModalId) => void;
@@ -108,6 +120,9 @@ export function GameGrid({
   stanceMatrixLoading,
   stanceMatrixError,
   stanceMatrixResult,
+  day1Story,
+  navigationGuide,
+  contextualPanel,
   latestActionBeat,
   isLocationIndoor,
   sceneImageUrl,
@@ -125,12 +140,17 @@ export function GameGrid({
   onSelectStance,
   onSelectIntent,
   onSubmitStanceMatrix,
+  onUseScriptedFallback,
+  onContextualAction,
   onChooseStanceOption,
   onResetStanceMatrix,
   onOpenModal,
   onInspectNpc,
 }: GameGridProps) {
   const [failedSceneUrl, setFailedSceneUrl] = useState<string | null>(null);
+  const archetypeDef = getArchetypeById(day1Story.archetype);
+  const clockStageOverride = getDay1ClockBadgeLabel(day1Story);
+  const isClockLocked = day1Story.active && !devMode;
   const isAtLilyCloset =
     activeLocation.locationId === 1 && activeLocation.subLocationId === '1.2';
   const currentLocation = getLocationById(activeLocation.locationId);
@@ -415,41 +435,119 @@ export function GameGrid({
           </GameCell>
         </div>
 
-        {/* Middle Mid (35% height): Cell 14 — Story & Dialogue + Morning Weather Bulletin */}
+        {/* Middle Mid (32% height): Cell 14 — Story & Dialogue Feed + Day 1 Objective Strip */}
         <div className="min-h-0 min-w-0">
           <GameCell
             cell={GAME_CELLS[14]}
             icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
           >
             <div className="flex flex-col gap-2">
+              {navigationGuide.active && (
+                <div className="border-b border-[var(--border-subtle)] pb-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold text-[var(--ink-primary)]">
+                    <span>{navigationGuide.segmentLabel}</span>
+                    {archetypeDef && (
+                      <>
+                        <span className="font-normal text-[var(--ink-muted)]" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[var(--ink-secondary)]">
+                          Archetype: {archetypeDef.label}
+                        </span>
+                      </>
+                    )}
+                    {day1Story.activeBuffLabel && (
+                      <>
+                        <span className="font-normal text-[var(--ink-muted)]" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[var(--ink-muted)]">
+                          {day1Story.activeBuffLabel}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs font-semibold leading-snug text-[var(--ink-secondary)]">
+                    {navigationGuide.objectiveSummary}
+                  </p>
+                </div>
+              )}
+
               {interactingNpc && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] px-3 py-2">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] px-3 py-1.5">
                   <div className="flex min-w-0 items-center gap-2">
                     <MessageCircle
-                      className="h-4 w-4 shrink-0 text-[var(--ink-primary)]"
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--ink-primary)]"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-bold text-[var(--ink-primary)]">
-                        Interacting with {interactingNpc.name}
-                      </div>
-                      <div className="truncate text-[11px] text-[var(--ink-secondary)]">
+                      <span className="truncate text-xs font-bold text-[var(--ink-primary)]">
+                        {interactingNpc.name}
+                      </span>
+                      <span className="mx-1.5 text-[11px] text-[var(--ink-muted)]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="truncate text-[11px] text-[var(--ink-secondary)]">
                         {interactingNpc.role}
-                      </div>
+                      </span>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onEndNpcInteraction}
-                    className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control)] px-2.5 py-1 text-[11px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
-                  >
-                    End Talk
-                  </button>
+                  {!day1Story.active && (
+                    <button
+                      type="button"
+                      onClick={onEndNpcInteraction}
+                      className="shrink-0 cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
+                    >
+                      End Talk
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {day1Story.storyLog.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  {day1Story.storyLog.slice(0, 6).map((entry, idx) => (
+                    <article
+                      key={entry.id}
+                      className={`rounded-xl border px-3 py-2 ${
+                        idx === 0
+                          ? 'border-[var(--accent-primary)] bg-[var(--surface-slot)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-slot)]/60 opacity-85'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                        <span className="text-xs font-bold text-[var(--ink-primary)]">
+                          {entry.title}
+                        </span>
+                        {entry.speaker && (
+                          <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                            {entry.speaker}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                        {entry.body}
+                      </p>
+                      {entry.outcome && (
+                        <p
+                          className={`mt-1.5 text-[11px] font-bold tabular-nums ${
+                            entry.tone === 'success'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : entry.tone === 'warning'
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : 'text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {entry.outcome}
+                        </p>
+                      )}
+                    </article>
+                  ))}
                 </div>
               )}
 
               {latestActionBeat && (
-                <div className="rounded-xl border border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] px-3 py-2">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-cell-hover)] px-3 py-2">
                   <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[var(--ink-muted)]">
                     <span className="inline-flex items-center gap-1 text-[var(--ink-primary)]">
                       <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -468,12 +566,12 @@ export function GameGrid({
                 </div>
               )}
 
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]/75 p-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
                     <WeatherIcon kind={weatherDef.icon} className="h-3.5 w-3.5 shrink-0" />
                     <span>
-                      Day {weather.day} Morning — {weatherDef.name}
+                      Day {weather.day} · {weatherDef.name}
                     </span>
                   </div>
                   <button
@@ -484,10 +582,10 @@ export function GameGrid({
                     Forecast
                   </button>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
                   {weatherDef.moodSummary}
                 </p>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[var(--ink-muted)]">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
                   <span>Mood: {weatherDef.moodName}</span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
@@ -499,7 +597,7 @@ export function GameGrid({
           </GameCell>
         </div>
 
-        {/* Middle Bottom (26% height): Cells 15 (Stances), 16 (Submit / 5 AI Options), 17 (Intents) */}
+        {/* Middle Bottom (26% height): Cells 15 (Stances), 16 (Submit / Contextual Actions), 17 (Intents) */}
         <div className="grid min-h-0 min-w-0 grid-cols-[27%_46%_27%]">
           <StanceMatrixWheel
             cellId={15}
@@ -515,6 +613,9 @@ export function GameGrid({
             isLoading={stanceMatrixLoading}
             error={stanceMatrixError}
             result={stanceMatrixResult}
+            contextualPanel={contextualPanel}
+            onContextualAction={onContextualAction}
+            onUseScriptedFallback={onUseScriptedFallback}
             onSubmit={onSubmitStanceMatrix}
             onChooseOption={onChooseStanceOption}
             onReset={onResetStanceMatrix}
@@ -544,6 +645,8 @@ export function GameGrid({
           <ClockCell
             day={day}
             stageIndex={stageIndex}
+            stageOverrideLabel={clockStageOverride}
+            locked={isClockLocked}
             onAdvanceTime={onAdvanceTime}
           />
         </div>

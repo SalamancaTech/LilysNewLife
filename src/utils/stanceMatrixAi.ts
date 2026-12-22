@@ -27,6 +27,8 @@ export interface StanceMatrixSceneContext {
   outfitSummary: string;
   statsSummary: string;
   nsfwEnabled: boolean;
+  archetypeLabel?: string;
+  storyDirective?: string;
   npc: StanceMatrixNpcContext | null;
 }
 
@@ -131,6 +133,12 @@ export function buildLocalUserPrompt(
     );
   }
 
+  if (context.archetypeLabel?.trim()) {
+    lines.push(`LILY'S ARCHETYPE: ${context.archetypeLabel.trim()}`);
+  }
+  if (context.storyDirective?.trim()) {
+    lines.push(`ACTIVE SCENE DIRECTIVE: ${context.storyDirective.slice(0, 600)}`);
+  }
   if (context.outfitSummary.trim()) {
     lines.push(`LILY'S OUTFIT & STATE: ${context.outfitSummary.slice(0, 400)}`);
   }
