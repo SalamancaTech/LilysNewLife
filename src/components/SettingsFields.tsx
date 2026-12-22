@@ -53,20 +53,6 @@ export function SettingsFields({ idPrefix, settings, onChange }: SettingsFieldsP
       </div>
 
       <label
-        htmlFor={`${idPrefix}-theme-toggle`}
-        className="flex items-center justify-between gap-3 py-1 cursor-pointer select-none"
-      >
-        <span className="text-sm font-semibold text-[var(--ink-secondary)]">Dark Mode</span>
-        <input
-          id={`${idPrefix}-theme-toggle`}
-          type="checkbox"
-          checked={settings.darkMode}
-          onChange={(e) => onChange({ darkMode: e.target.checked })}
-          className="h-5 w-5 cursor-pointer accent-[var(--accent-primary)]"
-        />
-      </label>
-
-      <label
         htmlFor={`${idPrefix}-nsfw-toggle`}
         className="flex items-center justify-between gap-3 py-1 cursor-pointer select-none"
       >

@@ -1,4 +1,5 @@
 import type {
+  AiModelId,
   CellDefinition,
   ClockStage,
   FontFamilyValue,
@@ -15,11 +16,28 @@ export const CLOCK_ASSET_BASE = assetUrl('assets/clock/');
 export const DEFAULT_SETTINGS: GameSettings = {
   fontFamily: "'Hachi Maru Pop', cursive",
   fontSize: '16px',
-  darkMode: false,
+  aiModel: 'gemini-helium',
   nsfwEnabled: false,
   devMode: false,
   cheatMode: false,
 };
+
+export const AI_MODEL_OPTIONS: ReadonlyArray<{
+  value: AiModelId;
+  label: string;
+  summary: string;
+}> = [
+  {
+    value: 'gemini-helium',
+    label: 'Gemini Flash (Balanced)',
+    summary: 'Richer character voice, scene awareness, and nuanced Stance × Intent choices.',
+  },
+  {
+    value: 'gemini-3.5-flash-lite',
+    label: 'Gemini Flash Lite (Fast)',
+    summary: 'Lowest-latency choice generation for rapid play.',
+  },
+];
 
 export const FONT_OPTIONS: ReadonlyArray<{ value: FontFamilyValue; label: string }> = [
   { value: "'Hachi Maru Pop', cursive", label: 'Hachi Maru Pop (90s Cute)' },
@@ -249,24 +267,24 @@ export const GAME_CELLS: Record<number, CellDefinition> = {
   },
   15: {
     id: 15,
-    label: 'Left Action',
+    label: 'Stance',
     slot: 'control',
-    visualHint: 'Utility graphic slot',
-    infoHint: 'Secondary control or navigation slot',
+    visualHint: '7-slice Dynamic Stance Matrix wheel (The How)',
+    infoHint: 'Choose Lily’s psychological stance for the scene',
   },
   16: {
     id: 16,
-    label: 'Choices & Actions',
+    label: 'Actions',
     slot: 'control',
-    visualHint: 'Action highlight layer',
-    infoHint: 'Primary CYOA decision controls',
+    visualHint: 'Submit selected Stance + Intent and pick from 5 AI options',
+    infoHint: 'Submit your Stance & Intent to generate 5 tailored CYOA choices',
   },
   17: {
     id: 17,
-    label: 'Right Action',
+    label: 'Intent',
     slot: 'control',
-    visualHint: 'Utility graphic slot',
-    infoHint: 'Secondary control or quick action slot',
+    visualHint: '7-slice Dynamic Intent Matrix wheel (The What)',
+    infoHint: 'Choose Lily’s core action verb for the scene',
   },
   18: {
     id: 18,

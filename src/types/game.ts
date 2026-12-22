@@ -8,10 +8,12 @@ export type FontFamilyValue =
 
 export type FontSizeValue = '14px' | '16px' | '20px' | '24px';
 
+export type AiModelId = 'gemini-helium' | 'gemini-3.5-flash-lite';
+
 export interface GameSettings {
   fontFamily: FontFamilyValue;
   fontSize: FontSizeValue;
-  darkMode: boolean;
+  aiModel: AiModelId;
   nsfwEnabled: boolean;
   devMode: boolean;
   cheatMode: boolean;
@@ -329,6 +331,57 @@ export interface SaveSlotRecord {
   savedAt: string;
   snapshot: GameSaveSnapshot;
 }
+
+export type StanceId =
+  | 'stoic'
+  | 'demure'
+  | 'assertive'
+  | 'analytical'
+  | 'sincere'
+  | 'playful'
+  | 'alluring';
+
+export type IntentId =
+  | 'query'
+  | 'demand'
+  | 'reveal'
+  | 'conceal'
+  | 'praise'
+  | 'mock'
+  | 'engage';
+
+export interface StanceDefinition {
+  id: StanceId;
+  label: string;
+  vibe: string;
+  statSynergy: string;
+  bestTargets: ReadonlyArray<string>;
+  riskProfile: string;
+}
+
+export interface IntentDefinition {
+  id: IntentId;
+  label: string;
+  verbs: string;
+}
+
+export type StanceAlignment = 'bonus' | 'neutral' | 'penalty';
+
+export interface StanceMatrixChoice {
+  id: string;
+  text: string;
+  subtext: string;
+  alignment: StanceAlignment;
+  statFocus: string;
+}
+
+export interface StanceMatrixResult {
+  stanceId: StanceId;
+  intentId: IntentId;
+  npcPreferenceNote: string;
+  options: StanceMatrixChoice[];
+}
+
 
 
 

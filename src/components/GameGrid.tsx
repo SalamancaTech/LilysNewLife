@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BookOpen,
   DoorOpen,
   Image,
   Menu,
   MessageCircle,
-  SlidersHorizontal,
   Sparkles,
   Users,
   Wallet,
@@ -14,6 +13,7 @@ import { GAME_CELLS } from '../data/gameConfig';
 import { getLocationById, getSubLocationById } from '../data/locations';
 import { INITIAL_NPCS } from '../data/npcs';
 import { isNpcAtLocationAtStage } from '../data/npcSchedules';
+import { INTENT_OPTIONS, STANCE_OPTIONS } from '../data/stanceMatrix';
 import {
   formatSignedTemp,
   getFormattedWeatherModifiers,
@@ -27,7 +27,11 @@ import type {
   DiaryEntry,
   FinanceState,
   GameModalId,
+  IntentId,
   OutfitEvaluation,
+  StanceId,
+  StanceMatrixChoice,
+  StanceMatrixResult,
   StatusBarState,
   WardrobeState,
 } from '../types/game';
@@ -38,6 +42,8 @@ import { DiagonalSplitCell } from './cells/DiagonalSplitCell';
 import { DiaryAndNpcCell } from './cells/DiaryAndNpcCell';
 import { GameCell } from './cells/GameCell';
 import { SceneNpcStrip } from './cells/SceneNpcStrip';
+import { StanceMatrixActionCell } from './cells/StanceMatrixActionCell';
+import { StanceMatrixWheel } from './cells/StanceMatrixWheel';
 import { StatusCell } from './cells/StatusCell';
 import { WeatherIcon } from './WeatherModalView';
 
@@ -51,6 +57,18 @@ interface GameGridProps {
   outfitEvaluation: OutfitEvaluation;
   diaryEntries: ReadonlyArray<DiaryEntry>;
   interactingNpcId: string | null;
+  selectedStance: StanceId | null;
+  selectedIntent: IntentId | null;
+  stanceMatrixLoading: boolean;
+  stanceMatrixError: string | null;
+  stanceMatrixResult: StanceMatrixResult | null;
+  latestActionBeat: {
+    id: string;
+    pairLabel: string;
+    text: string;
+    targetName?: string;
+    statFocus: string;
+  } | null;
   isLocationIndoor: boolean;
   sceneImageUrl: string | null;
   finances: FinanceState;
@@ -64,6 +82,11 @@ interface GameGridProps {
   onReturnAllInventoryToCloset: () => void;
   onStartNpcInteraction: (npcId: string) => void;
   onEndNpcInteraction: () => void;
+  onSelectStance: (stance: StanceId | null) => void;
+  onSelectIntent: (intent: IntentId | null) => void;
+  onSubmitStanceMatrix: () => void;
+  onChooseStanceOption: (option: StanceMatrixChoice) => void;
+  onResetStanceMatrix: () => void;
   onOpenModal: (modal: GameModalId) => void;
   onInspectNpc: (npcId: string) => void;
 }
@@ -80,6 +103,12 @@ export function GameGrid({
   outfitEvaluation,
   diaryEntries,
   interactingNpcId,
+  selectedStance,
+  selectedIntent,
+  stanceMatrixLoading,
+  stanceMatrixError,
+  stanceMatrixResult,
+  latestActionBeat,
   isLocationIndoor,
   sceneImageUrl,
   finances,
@@ -93,6 +122,11 @@ export function GameGrid({
   onReturnAllInventoryToCloset,
   onStartNpcInteraction,
   onEndNpcInteraction,
+  onSelectStance,
+  onSelectIntent,
+  onSubmitStanceMatrix,
+  onChooseStanceOption,
+  onResetStanceMatrix,
   onOpenModal,
   onInspectNpc,
 }: GameGridProps) {
@@ -128,6 +162,26 @@ export function GameGrid({
   const interactingNpc = interactingNpcId
     ? (INITIAL_NPCS.find((npc) => npc.id === interactingNpcId) ?? null)
     : null;
+
+  const stanceWheelItems = useMemo(
+    () =>
+      STANCE_OPTIONS.map((s) => ({
+        id: s.id,
+        label: s.label,
+        tooltip: `${s.vibe} ${s.statSynergy} · Risk: ${s.riskProfile} · Best: ${s.bestTargets.join(', ')}`,
+      })),
+    []
+  );
+
+  const intentWheelItems = useMemo(
+    () =>
+      INTENT_OPTIONS.map((i) => ({
+        id: i.id,
+        label: i.label,
+        tooltip: i.verbs,
+      })),
+    []
+  );
 
   return (
     <main
@@ -263,7 +317,7 @@ export function GameGrid({
       </div>
 
       {/* MIDDLE COLUMN (50% desktop): Cells 13–17 */}
-      <div className="grid min-h-0 min-w-0 grid-rows-[minmax(220px,auto)_minmax(200px,auto)_minmax(116px,auto)] lg:h-full lg:grid-rows-[45%_35%_20%]">
+      <div className="grid min-h-0 min-w-0 grid-rows-[minmax(220px,auto)_minmax(190px,auto)_minmax(180px,auto)] lg:h-full lg:grid-rows-[42%_32%_26%]">
         {/* Middle Top (45% height): Cell 13 — Scene Visual + Docked NPC Portrait Strip */}
         <div className="min-h-0 min-w-0">
           <GameCell cell={GAME_CELLS[13]}>
@@ -332,18 +386,30 @@ export function GameGrid({
                 <p className="min-w-0 truncate text-xs text-[var(--ink-muted)]">
                   Location {displayedScene.location.id}.{displayedScene.subLocation.number}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal('weather')}
-                  title={`Day ${weather.day} Weather: ${weatherDef.name} (${formatSignedTemp(currentTempShift)}, Mood: ${weatherDef.moodName})`}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-slot)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
-                >
-                  <WeatherIcon kind={weatherDef.icon} className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate max-w-[140px] sm:max-w-none">{weatherDef.name}</span>
-                  <span className="tabular-nums opacity-75">
-                    {formatSignedTemp(currentTempShift)}
-                  </span>
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {isAtLilyCloset && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenModal('closet')}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent-primary)] bg-[var(--surface-control)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-primary)] shadow-[var(--glow-btn)] transition-colors hover:bg-[var(--surface-cell-hover)]"
+                    >
+                      <DoorOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Closet ({wardrobe.closetIds.length})</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenModal('weather')}
+                    title={`Day ${weather.day} Weather: ${weatherDef.name} (${formatSignedTemp(currentTempShift)}, Mood: ${weatherDef.moodName})`}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-slot)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
+                  >
+                    <WeatherIcon kind={weatherDef.icon} className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate max-w-[140px] sm:max-w-none">{weatherDef.name}</span>
+                    <span className="tabular-nums opacity-75">
+                      {formatSignedTemp(currentTempShift)}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </GameCell>
@@ -382,6 +448,26 @@ export function GameGrid({
                 </div>
               )}
 
+              {latestActionBeat && (
+                <div className="rounded-xl border border-[var(--accent-primary)] bg-[var(--surface-cell-hover)] px-3 py-2">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[var(--ink-muted)]">
+                    <span className="inline-flex items-center gap-1 text-[var(--ink-primary)]">
+                      <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        {latestActionBeat.pairLabel}
+                        {latestActionBeat.targetName
+                          ? ` → ${latestActionBeat.targetName}`
+                          : ''}
+                      </span>
+                    </span>
+                    <span className="uppercase">{latestActionBeat.statFocus}</span>
+                  </div>
+                  <p className="mt-1 text-xs font-semibold leading-relaxed text-[var(--ink-primary)]">
+                    “{latestActionBeat.text}”
+                  </p>
+                </div>
+              )}
+
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
@@ -413,55 +499,33 @@ export function GameGrid({
           </GameCell>
         </div>
 
-        {/* Middle Bottom (20% height): Cells 15, 16, 17 */}
-        <div className="grid min-h-0 min-w-0 grid-cols-[25%_50%_25%]">
-          <GameCell
-            cell={GAME_CELLS[15]}
-            icon={<SlidersHorizontal className="h-4 w-4" aria-hidden="true" />}
+        {/* Middle Bottom (26% height): Cells 15 (Stances), 16 (Submit / 5 AI Options), 17 (Intents) */}
+        <div className="grid min-h-0 min-w-0 grid-cols-[27%_46%_27%]">
+          <StanceMatrixWheel
+            cellId={15}
+            title="Stance"
+            hubLabel="STANCE"
+            options={stanceWheelItems}
+            selectedId={selectedStance}
+            onSelect={onSelectStance}
           />
-          <GameCell
-            cell={GAME_CELLS[16]}
-            icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
-          >
-            {isAtLilyCloset || interactingNpc ? (
-              <div className="flex flex-wrap items-center justify-center gap-1.5 py-0.5">
-                {isAtLilyCloset && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal('closet')}
-                    className="gel-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold"
-                  >
-                    <DoorOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Open Lily&apos;s Closet ({wardrobe.closetIds.length})</span>
-                  </button>
-                )}
-
-                {interactingNpc && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onInspectNpc(interactingNpc.id)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] px-3 py-1.5 text-xs font-bold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
-                    >
-                      <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{interactingNpc.name}&apos;s Profile</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onEndNpcInteraction}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-control)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>End Talk</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            ) : undefined}
-          </GameCell>
-          <GameCell
-            cell={GAME_CELLS[17]}
-            icon={<SlidersHorizontal className="h-4 w-4" aria-hidden="true" />}
+          <StanceMatrixActionCell
+            selectedStance={selectedStance}
+            selectedIntent={selectedIntent}
+            isLoading={stanceMatrixLoading}
+            error={stanceMatrixError}
+            result={stanceMatrixResult}
+            onSubmit={onSubmitStanceMatrix}
+            onChooseOption={onChooseStanceOption}
+            onReset={onResetStanceMatrix}
+          />
+          <StanceMatrixWheel
+            cellId={17}
+            title="Intent"
+            hubLabel="INTENT"
+            options={intentWheelItems}
+            selectedId={selectedIntent}
+            onSelect={onSelectIntent}
           />
         </div>
       </div>

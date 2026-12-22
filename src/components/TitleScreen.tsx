@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { User } from 'lucide-react';
-import { LILY_PORTRAIT_SRC } from '../data/gameConfig';
-import type { GameSettings, InfoModalContent } from '../types/game';
+import { Sparkles, User } from 'lucide-react';
+import { AI_MODEL_OPTIONS, LILY_PORTRAIT_SRC } from '../data/gameConfig';
+import type { AiModelId, GameSettings, InfoModalContent } from '../types/game';
 import { SettingsFields } from './SettingsFields';
 
 interface TitleScreenProps {
@@ -14,6 +14,8 @@ interface TitleScreenProps {
   onOpenInfo: (info: InfoModalContent) => void;
 }
 
+type TitlePanelView = 'menu' | 'settings' | 'ai-settings';
+
 export function TitleScreen({
   canContinue,
   settings,
@@ -23,8 +25,12 @@ export function TitleScreen({
   onOpenLoadGame,
   onOpenInfo,
 }: TitleScreenProps) {
-  const [showSettings, setShowSettings] = useState(false);
+  const [panelView, setPanelView] = useState<TitlePanelView>('menu');
   const [portraitFailed, setPortraitFailed] = useState(false);
+
+  const selectedModelMeta =
+    AI_MODEL_OPTIONS.find((opt) => opt.value === settings.aiModel) ??
+    AI_MODEL_OPTIONS[0];
 
   return (
     <main className="relative z-10 flex min-h-dvh w-full items-center justify-center p-4 sm:p-6 lg:p-8">
@@ -47,10 +53,10 @@ export function TitleScreen({
           )}
         </div>
 
-        {/* Right Side: Main Menu / Settings Panel */}
+        {/* Right Side: Main Menu / Settings / AI Settings Panel */}
         <div className="flex w-full flex-1 justify-center lg:justify-end">
           <div className="gel-panel w-full max-w-[450px] rounded-2xl p-6 sm:p-8 lg:p-10">
-            {!showSettings ? (
+            {panelView === 'menu' && (
               <div className="text-right">
                 <h1 className="gel-title mb-2 text-4xl tracking-wide sm:text-5xl">
                   Lily&apos;s Life
@@ -90,7 +96,7 @@ export function TitleScreen({
 
                   <button
                     type="button"
-                    onClick={() => setShowSettings(true)}
+                    onClick={() => setPanelView('settings')}
                     className="gel-btn whitespace-nowrap shrink-0 rounded-xl px-5 py-2.5 text-base cursor-pointer"
                   >
                     Game Settings
@@ -98,13 +104,7 @@ export function TitleScreen({
 
                   <button
                     type="button"
-                    onClick={() =>
-                      onOpenInfo({
-                        title: 'AI Settings',
-                        description:
-                          'Optional AI narration and dialogue configuration controls will live in this panel.',
-                      })
-                    }
+                    onClick={() => setPanelView('ai-settings')}
                     className="gel-btn whitespace-nowrap shrink-0 rounded-xl px-5 py-2.5 text-base cursor-pointer"
                   >
                     AI Settings
@@ -140,9 +140,13 @@ export function TitleScreen({
                   </div>
                 </nav>
               </div>
-            ) : (
+            )}
+
+            {panelView === 'settings' && (
               <div>
-                <h2 className="gel-title mb-6 text-right text-3xl sm:text-4xl">Settings</h2>
+                <h2 className="gel-title mb-6 text-right text-3xl sm:text-4xl">
+                  Settings
+                </h2>
                 <SettingsFields
                   idPrefix="title"
                   settings={settings}
@@ -151,7 +155,54 @@ export function TitleScreen({
                 <div className="mt-7 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => setShowSettings(false)}
+                    onClick={() => setPanelView('menu')}
+                    className="gel-btn whitespace-nowrap shrink-0 rounded-xl px-5 py-2.5 text-base cursor-pointer"
+                  >
+                    Back to Menu
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {panelView === 'ai-settings' && (
+              <div>
+                <h2 className="gel-title mb-6 text-right text-3xl sm:text-4xl">
+                  AI Settings
+                </h2>
+
+                <div className="flex flex-col gap-4 text-left">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="title-ai-model-select"
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--ink-secondary)]"
+                    >
+                      <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Dialogue &amp; Choice Model</span>
+                    </label>
+                    <select
+                      id="title-ai-model-select"
+                      value={settings.aiModel}
+                      onChange={(e) =>
+                        onUpdateSettings({ aiModel: e.target.value as AiModelId })
+                      }
+                      className="gel-control w-full cursor-pointer rounded-lg px-3 py-2 text-sm outline-none"
+                    >
+                      {AI_MODEL_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
+                      {selectedModelMeta.summary}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-7 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setPanelView('menu')}
                     className="gel-btn whitespace-nowrap shrink-0 rounded-xl px-5 py-2.5 text-base cursor-pointer"
                   >
                     Back to Menu

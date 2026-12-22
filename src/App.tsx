@@ -9,7 +9,10 @@ import {
   getSubLocationById,
 } from './data/locations';
 import { createInitialNpcScores, INITIAL_FINANCES, INITIAL_NPCS } from './data/npcs';
-import { isNpcAtLocationAtStage } from './data/npcSchedules';
+import {
+  getTimeSegmentFromStageIndex,
+  isNpcAtLocationAtStage,
+} from './data/npcSchedules';
 import {
   computeEffectiveStatusBars,
   evaluateOutfit,
@@ -35,6 +38,7 @@ import {
   saveOutfitPreset,
   unequipClothingSlot,
 } from './data/wardrobe';
+import { getIntentById, getStanceById } from './data/stanceMatrix';
 import type {
   ActiveLocationState,
   ActiveScreen,
@@ -47,11 +51,16 @@ import type {
   GameSaveSnapshot,
   GameSettings,
   InfoModalContent,
+  IntentId,
   OutfitPreset,
   RelationalScoreKey,
   RelationalScores,
   SaveSlotRecord,
+  StanceId,
+  StanceMatrixChoice,
+  StanceMatrixResult,
   StatusBarState,
+  TimeSegment,
   WardrobeState,
 } from './types/game';
 import {
@@ -146,6 +155,19 @@ export function App() {
     createMorningDiaryEntry(createInitialWeather(1)),
   ]);
   const [interactingNpcId, setInteractingNpcId] = useState<string | null>(null);
+  const [selectedStance, setSelectedStance] = useState<StanceId | null>(null);
+  const [selectedIntent, setSelectedIntent] = useState<IntentId | null>(null);
+  const [stanceMatrixLoading, setStanceMatrixLoading] = useState(false);
+  const [stanceMatrixError, setStanceMatrixError] = useState<string | null>(null);
+  const [stanceMatrixResult, setStanceMatrixResult] =
+    useState<StanceMatrixResult | null>(null);
+  const [latestActionBeat, setLatestActionBeat] = useState<{
+    id: string;
+    pairLabel: string;
+    text: string;
+    targetName?: string;
+    statFocus: string;
+  } | null>(null);
   const [locationClimate, setLocationClimate] = useState<{
     baseTemp: number;
     indoor: boolean;
@@ -154,9 +176,20 @@ export function App() {
   const [activeModal, setActiveModal] = useState<GameModalId | null>(null);
   const [infoModalContent, setInfoModalContent] = useState<InfoModalContent | null>(null);
 
-  // Sync theme, font family, and base font size with document root & localStorage
+  // Sync time-of-day color theme (Dawn -> Morning -> Daytime -> Sunset -> Night)
+  const activeTimeTheme: TimeSegment =
+    activeScreen === 'game' || hasStartedGame
+      ? getTimeSegmentFromStageIndex(clock.stageIndex)
+      : 'morning';
+
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', settings.darkMode);
+    const isDarkSurface = activeTimeTheme === 'dawn' || activeTimeTheme === 'night';
+    document.documentElement.dataset.theme = activeTimeTheme;
+    document.documentElement.classList.toggle('dark', isDarkSurface);
+  }, [activeTimeTheme]);
+
+  // Sync font family and base font size with document root & localStorage
+  useEffect(() => {
     document.documentElement.style.fontSize = settings.fontSize;
     document.body.style.fontFamily = settings.fontFamily;
     persistSettings(settings);
@@ -288,6 +321,11 @@ export function App() {
     setWardrobe(createInitialWardrobe());
     setDiaryEntries([createMorningDiaryEntry(firstMorningWeather)]);
     setInteractingNpcId(null);
+    setSelectedStance(null);
+    setSelectedIntent(null);
+    setStanceMatrixResult(null);
+    setStanceMatrixError(null);
+    setLatestActionBeat(null);
     setSelectedNpcId(null);
     setActiveModal(null);
     setActiveScreen('game');
@@ -308,6 +346,11 @@ export function App() {
         : [createMorningDiaryEntry(resolvedWeather)]
     );
     setInteractingNpcId(null);
+    setSelectedStance(null);
+    setSelectedIntent(null);
+    setStanceMatrixResult(null);
+    setStanceMatrixError(null);
+    setLatestActionBeat(null);
     setHasStartedGame(true);
     setActiveModal(null);
     setActiveScreen('game');
@@ -432,6 +475,8 @@ export function App() {
       if (!npc || interactingNpcId === npcId) return;
       const isSwitching = Boolean(interactingNpcId);
       setInteractingNpcId(npcId);
+      setStanceMatrixResult(null);
+      setStanceMatrixError(null);
       appendDiaryEntry(
         'interaction',
         isSwitching
@@ -447,12 +492,33 @@ export function App() {
     if (!interactingNpcId) return;
     const npc = INITIAL_NPCS.find((n) => n.id === interactingNpcId);
     setInteractingNpcId(null);
+    setStanceMatrixResult(null);
+    setStanceMatrixError(null);
     if (npc) {
       appendDiaryEntry('interaction', `Finished talking with ${npc.name}.`, {
         npcId: npc.id,
       });
     }
   }, [interactingNpcId, appendDiaryEntry]);
+
+  const handleSelectStance = useCallback((stance: StanceId | null) => {
+    setSelectedStance(stance);
+    setStanceMatrixResult(null);
+    setStanceMatrixError(null);
+  }, []);
+
+  const handleSelectIntent = useCallback((intent: IntentId | null) => {
+    setSelectedIntent(intent);
+    setStanceMatrixResult(null);
+    setStanceMatrixError(null);
+  }, []);
+
+  const handleResetStanceMatrix = useCallback(() => {
+    setSelectedStance(null);
+    setSelectedIntent(null);
+    setStanceMatrixResult(null);
+    setStanceMatrixError(null);
+  }, []);
 
   const handleAdjustStatus = useCallback((cellId: number, delta: number) => {
     setStatusBars((prev) => {
@@ -478,6 +544,10 @@ export function App() {
       const destSub = getSubLocationById(destLocation, subLocationId);
 
       setActiveLocation({ locationId, subLocationId });
+      if (isChangingMainLocation || isChangingSubLocation) {
+        setStanceMatrixResult(null);
+        setStanceMatrixError(null);
+      }
       if (isChangingMainLocation) {
         setInteractingNpcId(null);
         const nextClock = advanceTimeAndCheckMorning(locationId);
@@ -628,6 +698,146 @@ export function App() {
     [statusBars, outfitEvaluation]
   );
 
+  const handleSubmitStanceMatrix = useCallback(async () => {
+    if (!selectedStance || !selectedIntent) return;
+    setStanceMatrixLoading(true);
+    setStanceMatrixError(null);
+    setStanceMatrixResult(null);
+
+    try {
+      const location = getLocationById(activeLocation.locationId);
+      const subLocation = getSubLocationById(location, activeLocation.subLocationId);
+      const stage = TIME_STAGES[clock.stageIndex] ?? TIME_STAGES[1];
+      const weatherDef = getWeatherEventById(weather.eventId);
+      const npc = interactingNpcId
+        ? (INITIAL_NPCS.find((n) => n.id === interactingNpcId) ?? null)
+        : null;
+
+      const wornNames = Object.values(wardrobe.equipped)
+        .map((id) => getClothingItemById(id)?.name)
+        .filter((name): name is string => Boolean(name));
+
+      const outfitSummary = [
+        wornNames.length > 0 ? `Wearing: ${wornNames.join(', ')}` : 'Wearing: Minimal',
+        `Thermal: ${outfitEvaluation.thermalLabel}`,
+        `Exposure: ${outfitEvaluation.effectiveExposure}%`,
+        outfitEvaluation.warnings.length > 0
+          ? `Alerts: ${outfitEvaluation.warnings.map((w) => w.label).join(', ')}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
+      const statsSummary = [2, 3, 4, 5, 6, 7, 8]
+        .map((id) => {
+          const bar = effectiveStatusBars[id];
+          return bar ? `${bar.label} ${bar.value}/${bar.max}` : null;
+        })
+        .filter(Boolean)
+        .join(', ');
+
+      const response = await fetch('/api/stance-matrix/choices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stanceId: selectedStance,
+          intentId: selectedIntent,
+          model: settings.aiModel,
+          context: {
+            day: clock.day,
+            stageName: stage.name,
+            locationName: location.name,
+            subLocationName: subLocation.name,
+            weatherName: weatherDef.name,
+            ambientTemp: currentLocationTemp,
+            outfitSummary,
+            statsSummary,
+            npc: npc
+              ? {
+                  name: npc.name,
+                  role: npc.role,
+                  group: npc.group,
+                  subgroup: npc.subgroup,
+                  scores: npcScores[npc.id] ?? npc.scores,
+                }
+              : null,
+          },
+        }),
+      });
+
+      const data = (await response.json()) as Partial<StanceMatrixResult> & {
+        error?: string;
+      };
+
+      if (!response.ok || !Array.isArray(data.options)) {
+        throw new Error(
+          data.error || `Request failed with status ${response.status}.`
+        );
+      }
+
+      setStanceMatrixResult({
+        stanceId: selectedStance,
+        intentId: selectedIntent,
+        npcPreferenceNote: data.npcPreferenceNote ?? '',
+        options: data.options,
+      });
+    } catch (err) {
+      setStanceMatrixError(
+        err instanceof Error ? err.message : 'Unable to fetch AI options.'
+      );
+    } finally {
+      setStanceMatrixLoading(false);
+    }
+  }, [
+    selectedStance,
+    selectedIntent,
+    settings.aiModel,
+    activeLocation.locationId,
+    activeLocation.subLocationId,
+    clock.day,
+    clock.stageIndex,
+    weather.eventId,
+    interactingNpcId,
+    wardrobe.equipped,
+    outfitEvaluation,
+    effectiveStatusBars,
+    currentLocationTemp,
+    npcScores,
+  ]);
+
+  const handleChooseStanceOption = useCallback(
+    (option: StanceMatrixChoice) => {
+      const stanceDef = getStanceById(selectedStance);
+      const intentDef = getIntentById(selectedIntent);
+      const pairLabel = `${stanceDef?.label ?? 'STANCE'} × ${intentDef?.label ?? 'INTENT'}`;
+      const targetNpc = interactingNpcId
+        ? (INITIAL_NPCS.find((n) => n.id === interactingNpcId) ?? null)
+        : null;
+
+      setLatestActionBeat({
+        id: `beat-${Date.now()}`,
+        pairLabel,
+        text: option.text,
+        targetName: targetNpc?.name,
+        statFocus: option.statFocus,
+      });
+
+      appendDiaryEntry(
+        targetNpc ? 'interaction' : 'note',
+        targetNpc
+          ? `[${pairLabel}] To ${targetNpc.name}: "${option.text}"`
+          : `[${pairLabel}] ${option.text}`,
+        targetNpc ? { npcId: targetNpc.id } : undefined
+      );
+
+      setSelectedStance(null);
+      setSelectedIntent(null);
+      setStanceMatrixResult(null);
+      setStanceMatrixError(null);
+    },
+    [selectedStance, selectedIntent, interactingNpcId, appendDiaryEntry]
+  );
+
   return (
     <div className="relative min-h-dvh w-full overflow-x-hidden">
       {/* Persistent Glitter Atmosphere Overlay */}
@@ -654,6 +864,12 @@ export function App() {
           outfitEvaluation={outfitEvaluation}
           diaryEntries={diaryEntries}
           interactingNpcId={interactingNpcId}
+          selectedStance={selectedStance}
+          selectedIntent={selectedIntent}
+          stanceMatrixLoading={stanceMatrixLoading}
+          stanceMatrixError={stanceMatrixError}
+          stanceMatrixResult={stanceMatrixResult}
+          latestActionBeat={latestActionBeat}
           isLocationIndoor={locationClimate.indoor}
           sceneImageUrl={sceneImageUrl}
           finances={finances}
@@ -667,6 +883,11 @@ export function App() {
           onReturnAllInventoryToCloset={handleReturnAllInventoryToCloset}
           onStartNpcInteraction={handleStartNpcInteraction}
           onEndNpcInteraction={handleEndNpcInteraction}
+          onSelectStance={handleSelectStance}
+          onSelectIntent={handleSelectIntent}
+          onSubmitStanceMatrix={handleSubmitStanceMatrix}
+          onChooseStanceOption={handleChooseStanceOption}
+          onResetStanceMatrix={handleResetStanceMatrix}
           onOpenModal={handleOpenModal}
           onInspectNpc={handleInspectNpc}
         />
