@@ -16,6 +16,7 @@ import { useStagedSwap } from '../../utils/usePresenceTransition';
 
 interface DiaryAndNpcCellProps {
   day: number;
+  currentStageName: string;
   diaryEntries: ReadonlyArray<DiaryEntry>;
   interactingNpc: NpcProfile | null;
   onInspectNpc: (npcId: string) => void;
@@ -23,6 +24,14 @@ interface DiaryAndNpcCellProps {
 }
 
 type Cell21Mode = 'diary' | 'npc';
+
+interface ConsolidatedTurnGroup {
+  key: string;
+  day: number;
+  stageName: string;
+  entries: DiaryEntry[];
+  summary: string;
+}
 
 function DiaryCategoryIcon({ category }: { category: DiaryEntryCategory }) {
   switch (category) {
@@ -42,19 +51,61 @@ function DiaryCategoryIcon({ category }: { category: DiaryEntryCategory }) {
 }
 
 /**
+ * Picks a concise 1-line headline preview for a consolidated passed turn,
+ * prioritizing story/dialogue/finance highlights over routine room movement.
+ */
+function buildTurnSummary(entries: ReadonlyArray<DiaryEntry>): string {
+  const priority =
+    entries.find((e) => e.category === 'interaction') ??
+    entries.find((e) => e.category === 'note') ??
+    entries.find((e) => e.category === 'finance') ??
+    entries.find((e) => e.category === 'outfit') ??
+    entries[0];
+  return priority?.text ?? 'Turn events logged.';
+}
+
+function groupEntriesByTurn(entries: ReadonlyArray<DiaryEntry>): ConsolidatedTurnGroup[] {
+  const map = new Map<string, ConsolidatedTurnGroup>();
+  for (const entry of entries) {
+    const key = `${entry.day}::${entry.stageName}`;
+    const existing = map.get(key);
+    if (existing) {
+      existing.entries.push(entry);
+    } else {
+      map.set(key, {
+        key,
+        day: entry.day,
+        stageName: entry.stageName,
+        entries: [entry],
+        summary: '',
+      });
+    }
+  }
+  const groups = Array.from(map.values());
+  for (const group of groups) {
+    group.summary = buildTurnSummary(group.entries);
+  }
+  return groups;
+}
+
+/**
  * Cell 21: Daily Event Diary <-> Active Interacting NPC Portrait.
- * - Defaults to Lily's daily diary log of events.
+ * - Current turn displays each entry individually as events happen.
+ * - Each passed turn is consolidated into a single expandable entry containing
+ *   all dialogue and events from that turn.
  * - Automatically displays the active NPC's image whenever an NPC is interacting
  *   with Lily, with a header toggle to switch over to the Diary at any time.
  */
 export function DiaryAndNpcCell({
   day,
+  currentStageName,
   diaryEntries,
   interactingNpc,
   onInspectNpc,
   onEndInteraction,
 }: DiaryAndNpcCellProps) {
   const [mode, setMode] = useState<Cell21Mode>(interactingNpc ? 'npc' : 'diary');
+  const [expandedTurns, setExpandedTurns] = useState<Record<string, boolean>>({});
   const [earlierDaysOpen, setEarlierDaysOpen] = useState(false);
   const [imageStageByNpc, setImageStageByNpc] = useState<
     Record<string, 'neutral' | 'profile' | 'fallback'>
@@ -83,23 +134,45 @@ export function DiaryAndNpcCell({
     220
   );
 
-  const { todayEntries, earlierDayGroups } = useMemo(() => {
-    const today: DiaryEntry[] = [];
-    const earlierMap = new Map<number, DiaryEntry[]>();
+  const { currentTurnEntries, passedTodayTurns, earlierDayGroups, todayEntryCount } =
+    useMemo(() => {
+      const current: DiaryEntry[] = [];
+      const passedToday: DiaryEntry[] = [];
+      const earlierMap = new Map<number, DiaryEntry[]>();
 
-    for (const entry of diaryEntries) {
-      if (entry.day === day) {
-        today.push(entry);
-      } else {
-        const list = earlierMap.get(entry.day) ?? [];
-        list.push(entry);
-        earlierMap.set(entry.day, list);
+      for (const entry of diaryEntries) {
+        if (entry.day === day) {
+          if (entry.stageName === currentStageName) {
+            current.push(entry);
+          } else {
+            passedToday.push(entry);
+          }
+        } else {
+          const list = earlierMap.get(entry.day) ?? [];
+          list.push(entry);
+          earlierMap.set(entry.day, list);
+        }
       }
-    }
 
-    const groups = Array.from(earlierMap.entries()).sort((a, b) => b[0] - a[0]);
-    return { todayEntries: today, earlierDayGroups: groups };
-  }, [diaryEntries, day]);
+      const earlierDays = Array.from(earlierMap.entries())
+        .sort((a, b) => b[0] - a[0])
+        .map(([pastDay, entries]) => ({
+          day: pastDay,
+          turns: groupEntriesByTurn(entries),
+          totalEntries: entries.length,
+        }));
+
+      return {
+        currentTurnEntries: current,
+        passedTodayTurns: groupEntriesByTurn(passedToday),
+        earlierDayGroups: earlierDays,
+        todayEntryCount: current.length + passedToday.length,
+      };
+    }, [diaryEntries, day, currentStageName]);
+
+  const toggleTurn = (key: string) => {
+    setExpandedTurns((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const activeNpcForRender = displayedView.npc;
   const npcAssetPaths = activeNpcForRender
@@ -123,6 +196,63 @@ export function DiaryAndNpcCell({
       }
       return { ...prev, [npcId]: 'fallback' };
     });
+  };
+
+  const renderConsolidatedTurn = (turn: ConsolidatedTurnGroup, showDayPrefix = false) => {
+    const isExpanded = Boolean(expandedTurns[turn.key]);
+    const chronologicalEntries = [...turn.entries].reverse();
+
+    return (
+      <div
+        key={turn.key}
+        className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]"
+      >
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={() => toggleTurn(turn.key)}
+          className="flex w-full cursor-pointer flex-col gap-0.5 px-2.5 py-2 text-left transition-colors hover:bg-[var(--surface-cell-hover)]"
+        >
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="truncate text-[11px] font-bold text-[var(--ink-primary)]">
+              {showDayPrefix ? `Day ${turn.day} · ${turn.stageName}` : turn.stageName}
+            </span>
+            <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold tabular-nums text-[var(--ink-muted)]">
+              <span>
+                {turn.entries.length}{' '}
+                {turn.entries.length === 1 ? 'event' : 'events'}
+              </span>
+              <ChevronDown
+                className={`h-3 w-3 transition-transform duration-200 ${
+                  isExpanded ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </span>
+          </div>
+          {!isExpanded && (
+            <p className="w-full truncate text-[11px] leading-snug text-[var(--ink-secondary)]">
+              {turn.summary}
+            </p>
+          )}
+        </button>
+
+        {isExpanded && (
+          <ol className="flex flex-col divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] bg-[var(--surface-cell)]/70 px-2.5 py-1">
+            {chronologicalEntries.map((entry) => (
+              <li key={entry.id} className="flex items-start gap-1.5 py-1.5">
+                <span className="mt-0.5 text-[var(--ink-muted)]">
+                  <DiaryCategoryIcon category={entry.category} />
+                </span>
+                <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-[var(--ink-primary)]">
+                  {entry.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -185,7 +315,7 @@ export function DiaryAndNpcCell({
           </div>
         ) : (
           <span className="shrink-0 text-[10px] font-semibold tabular-nums text-[var(--ink-muted)]">
-            {todayEntries.length} {todayEntries.length === 1 ? 'entry' : 'entries'}
+            {todayEntryCount} {todayEntryCount === 1 ? 'entry' : 'entries'}
           </span>
         )}
       </div>
@@ -254,28 +384,60 @@ export function DiaryAndNpcCell({
             </div>
           </div>
         ) : (
-          /* DAILY DIARY LOG VIEW */
-          <div className="cell-scroll flex flex-1 min-h-0 flex-col gap-2 overflow-y-auto pr-0.5">
-            {todayEntries.length > 0 ? (
-              <ol className="flex flex-col gap-1.5">
-                {todayEntries.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] px-2.5 py-2"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[var(--ink-muted)]">
-                      <span className="inline-flex items-center gap-1">
-                        <DiaryCategoryIcon category={entry.category} />
-                        <span>{entry.stageName}</span>
-                      </span>
-                      <span className="tabular-nums opacity-75">Day {entry.day}</span>
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--ink-primary)]">
-                      {entry.text}
+          /* DAILY DIARY LOG VIEW — Live Current Turn + Consolidated Expandable Passed Turns */
+          <div className="cell-scroll flex flex-1 min-h-0 flex-col gap-2.5 overflow-y-auto pr-0.5">
+            {todayEntryCount > 0 ? (
+              <>
+                {/* Current Turn — Expanded Individual Entries */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-bold text-[var(--ink-muted)]">
+                    <span>Current · {currentStageName}</span>
+                    <span className="tabular-nums">
+                      {currentTurnEntries.length}{' '}
+                      {currentTurnEntries.length === 1 ? 'event' : 'events'}
+                    </span>
+                  </div>
+
+                  {currentTurnEntries.length > 0 ? (
+                    <ol className="flex flex-col gap-1.5">
+                      {currentTurnEntries.map((entry) => (
+                        <li
+                          key={entry.id}
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] px-2.5 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[var(--ink-muted)]">
+                            <span className="inline-flex items-center gap-1">
+                              <DiaryCategoryIcon category={entry.category} />
+                              <span>{entry.stageName}</span>
+                            </span>
+                            <span className="tabular-nums opacity-75">Day {entry.day}</span>
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-[var(--ink-primary)]">
+                            {entry.text}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="px-0.5 text-[11px] text-[var(--ink-muted)]">
+                      No events recorded yet for {currentStageName}.
                     </p>
-                  </li>
-                ))}
-              </ol>
+                  )}
+                </div>
+
+                {/* Passed Turns Today — Consolidated 1 Entry Per Turn (Expandable) */}
+                {passedTodayTurns.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 px-0.5 text-[10px] font-bold text-[var(--ink-muted)]">
+                      <span>Passed Turns</span>
+                      <span className="tabular-nums">{passedTodayTurns.length}</span>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {passedTodayTurns.map((turn) => renderConsolidatedTurn(turn, false))}
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-slot)] p-4 text-center">
                 <BookHeart className="h-6 w-6 opacity-65" aria-hidden="true" />
@@ -288,7 +450,7 @@ export function DiaryAndNpcCell({
               </div>
             )}
 
-            {/* Collapsible Previous Days Archive */}
+            {/* Collapsible Earlier Days Archive (also consolidated by turn) */}
             {earlierDayGroups.length > 0 && (
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
                 <button
@@ -313,25 +475,16 @@ export function DiaryAndNpcCell({
 
                 {earlierDaysOpen && (
                   <div className="flex flex-col gap-2 border-t border-[var(--border-subtle)] p-2">
-                    {earlierDayGroups.map(([pastDay, entries]) => (
-                      <div key={pastDay} className="flex flex-col gap-1">
-                        <div className="text-[10px] font-bold text-[var(--ink-muted)]">
-                          Day {pastDay}
+                    {earlierDayGroups.map((dayGroup) => (
+                      <div key={dayGroup.day} className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between px-0.5 text-[10px] font-bold text-[var(--ink-muted)]">
+                          <span>Day {dayGroup.day}</span>
+                          <span className="tabular-nums">
+                            {dayGroup.turns.length}{' '}
+                            {dayGroup.turns.length === 1 ? 'turn' : 'turns'}
+                          </span>
                         </div>
-                        {entries.map((entry) => (
-                          <div
-                            key={entry.id}
-                            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-cell)] px-2 py-1.5"
-                          >
-                            <div className="flex items-center gap-1 text-[10px] font-semibold text-[var(--ink-muted)]">
-                              <DiaryCategoryIcon category={entry.category} />
-                              <span>{entry.stageName}</span>
-                            </div>
-                            <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
-                              {entry.text}
-                            </p>
-                          </div>
-                        ))}
+                        {dayGroup.turns.map((turn) => renderConsolidatedTurn(turn, false))}
                       </div>
                     ))}
                   </div>

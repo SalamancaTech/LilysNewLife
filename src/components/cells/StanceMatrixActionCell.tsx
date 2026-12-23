@@ -1,4 +1,11 @@
-import { AlertTriangle, Loader2, RotateCcw, Send, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  Loader2,
+  RotateCcw,
+  Send,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import type { Day1ContextualPanelConfig } from '../../data/day1Path';
 import { getIntentById, getStanceById } from '../../data/stanceMatrix';
 import type {
@@ -17,6 +24,7 @@ interface StanceMatrixActionCellProps {
   contextualPanel?: Day1ContextualPanelConfig | null;
   onContextualAction?: (actionId: string) => void;
   onUseScriptedFallback?: () => void;
+  onOpenAiSettings?: () => void;
   onSubmit: () => void;
   onChooseOption: (option: StanceMatrixChoice) => void;
   onReset: () => void;
@@ -39,6 +47,7 @@ export function StanceMatrixActionCell({
   contextualPanel,
   onContextualAction,
   onUseScriptedFallback,
+  onOpenAiSettings,
   onSubmit,
   onChooseOption,
   onReset,
@@ -143,29 +152,39 @@ export function StanceMatrixActionCell({
           </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center gap-2 px-2 text-center">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-300">
-              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="line-clamp-2">{error}</span>
+            <div className="flex items-start gap-1.5 text-[11px] font-bold leading-snug text-rose-600 dark:text-rose-300">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="line-clamp-3">{error}</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {bothSelected && (
-                <button
-                  type="button"
-                  onClick={onSubmit}
-                  className="gel-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
-                >
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Retry</span>
-                </button>
-              )}
               {bothSelected && onUseScriptedFallback && (
                 <button
                   type="button"
                   onClick={onUseScriptedFallback}
-                  className="gel-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                  className="gel-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold"
                 >
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Use Scripted Choices</span>
+                  <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Scripted Choices</span>
+                </button>
+              )}
+              {onOpenAiSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenAiSettings}
+                  className="gel-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold"
+                >
+                  <SlidersHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>AI Settings</span>
+                </button>
+              )}
+              {bothSelected && (
+                <button
+                  type="button"
+                  onClick={onSubmit}
+                  className="gel-btn-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold"
+                >
+                  <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Retry</span>
                 </button>
               )}
             </div>

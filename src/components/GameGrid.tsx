@@ -9,14 +9,13 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { GAME_CELLS } from '../data/gameConfig';
+import { GAME_CELLS, TIME_STAGES } from '../data/gameConfig';
 import { getLocationById, getSubLocationById } from '../data/locations';
 import { INITIAL_NPCS } from '../data/npcs';
 import { isNpcAtLocationAtStage } from '../data/npcSchedules';
 import { INTENT_OPTIONS, STANCE_OPTIONS } from '../data/stanceMatrix';
 import {
   formatSignedTemp,
-  getFormattedWeatherModifiers,
   getWeatherEventById,
   getWeatherTempShift,
 } from '../data/weather';
@@ -78,6 +77,8 @@ interface GameGridProps {
     text: string;
     targetName?: string;
     statFocus: string;
+    effectSummary?: string;
+    effectTone?: 'positive' | 'mixed' | 'negative';
   } | null;
   isLocationIndoor: boolean;
   sceneImageUrl: string | null;
@@ -150,6 +151,9 @@ export function GameGrid({
   const [failedSceneUrl, setFailedSceneUrl] = useState<string | null>(null);
   const archetypeDef = getArchetypeById(day1Story.archetype);
   const clockStageOverride = getDay1ClockBadgeLabel(day1Story);
+  const currentStageName =
+    clockStageOverride ?? (TIME_STAGES[stageIndex]?.name ?? 'Dawn-1');
+  const currentStoryBeat = day1Story.storyLog[0] ?? null;
   const isClockLocked = day1Story.active && !devMode;
   const isAtLilyCloset =
     activeLocation.locationId === 1 && activeLocation.subLocationId === '1.2';
@@ -174,7 +178,6 @@ export function GameGrid({
   );
   const weatherDef = getWeatherEventById(weather.eventId);
   const currentTempShift = getWeatherTempShift(isLocationIndoor, weather);
-  const weatherModifiers = getFormattedWeatherModifiers(weather);
 
   const npcsAtCurrentLocation = INITIAL_NPCS.filter((npc) =>
     isNpcAtLocationAtStage(npc, activeLocation.locationId, stageIndex)
@@ -435,7 +438,7 @@ export function GameGrid({
           </GameCell>
         </div>
 
-        {/* Middle Mid (32% height): Cell 14 — Story & Dialogue Feed + Day 1 Objective Strip */}
+        {/* Middle Mid (32% height): Cell 14 — Current Story & Active Dialogue Only */}
         <div className="min-h-0 min-w-0">
           <GameCell
             cell={GAME_CELLS[14]}
@@ -443,7 +446,7 @@ export function GameGrid({
           >
             <div className="flex flex-col gap-2">
               {navigationGuide.active && (
-                <div className="border-b border-[var(--border-subtle)] pb-2">
+                <div className="border-b border-[var(--border-subtle)] pb-1.5">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold text-[var(--ink-primary)]">
                     <span>{navigationGuide.segmentLabel}</span>
                     {archetypeDef && (
@@ -504,46 +507,35 @@ export function GameGrid({
                 </div>
               )}
 
-              {day1Story.storyLog.length > 0 && (
-                <div className="flex flex-col gap-2">
-                  {day1Story.storyLog.slice(0, 6).map((entry, idx) => (
-                    <article
-                      key={entry.id}
-                      className={`rounded-xl border px-3 py-2 ${
-                        idx === 0
-                          ? 'border-[var(--accent-primary)] bg-[var(--surface-slot)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--surface-slot)]/60 opacity-85'
+              {currentStoryBeat && (
+                <article className="rounded-xl border border-[var(--accent-primary)]/70 bg-[var(--surface-slot)] px-3 py-2.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                    <span className="text-xs font-bold text-[var(--ink-primary)]">
+                      {currentStoryBeat.title}
+                    </span>
+                    {currentStoryBeat.speaker && (
+                      <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                        {currentStoryBeat.speaker}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                    {currentStoryBeat.body}
+                  </p>
+                  {currentStoryBeat.outcome && (
+                    <p
+                      className={`mt-1.5 text-[11px] font-bold tabular-nums ${
+                        currentStoryBeat.tone === 'success'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : currentStoryBeat.tone === 'warning'
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-[var(--ink-muted)]'
                       }`}
                     >
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                        <span className="text-xs font-bold text-[var(--ink-primary)]">
-                          {entry.title}
-                        </span>
-                        {entry.speaker && (
-                          <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
-                            {entry.speaker}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                        {entry.body}
-                      </p>
-                      {entry.outcome && (
-                        <p
-                          className={`mt-1.5 text-[11px] font-bold tabular-nums ${
-                            entry.tone === 'success'
-                              ? 'text-emerald-700 dark:text-emerald-300'
-                              : entry.tone === 'warning'
-                                ? 'text-amber-700 dark:text-amber-300'
-                                : 'text-[var(--ink-muted)]'
-                          }`}
-                        >
-                          {entry.outcome}
-                        </p>
-                      )}
-                    </article>
-                  ))}
-                </div>
+                      {currentStoryBeat.outcome}
+                    </p>
+                  )}
+                </article>
               )}
 
               {latestActionBeat && (
@@ -563,36 +555,34 @@ export function GameGrid({
                   <p className="mt-1 text-xs font-semibold leading-relaxed text-[var(--ink-primary)]">
                     “{latestActionBeat.text}”
                   </p>
+                  {latestActionBeat.effectSummary && (
+                    <p
+                      className={`mt-1.5 text-[11px] font-bold tabular-nums ${
+                        latestActionBeat.effectTone === 'positive'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : latestActionBeat.effectTone === 'negative'
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      {latestActionBeat.effectSummary}
+                    </p>
+                  )}
                 </div>
               )}
 
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]/75 p-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)]">
-                    <WeatherIcon kind={weatherDef.icon} className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      Day {weather.day} · {weatherDef.name}
-                    </span>
+              {!currentStoryBeat && !latestActionBeat && (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]/75 px-3 py-2.5">
+                  <div className="text-xs font-bold text-[var(--ink-primary)]">
+                    {currentSubLocation.name} · {currentLocation.name}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal('weather')}
-                    className="cursor-pointer text-[11px] font-semibold text-[var(--ink-secondary)] hover:underline"
-                  >
-                    Forecast
-                  </button>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                    {interactingNpc
+                      ? `Choose a Stance (15) and Intent (17) to speak with ${interactingNpc.name}.`
+                      : 'Choose a Stance (15) and Intent (17) to act in this scene, or select someone nearby to talk.'}
+                  </p>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
-                  {weatherDef.moodSummary}
-                </p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
-                  <span>Mood: {weatherDef.moodName}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">
-                    {weatherModifiers.map((m) => m.formatted).join(', ')}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
           </GameCell>
         </div>
@@ -616,6 +606,7 @@ export function GameGrid({
             contextualPanel={contextualPanel}
             onContextualAction={onContextualAction}
             onUseScriptedFallback={onUseScriptedFallback}
+            onOpenAiSettings={() => onOpenModal('pause-ai-settings')}
             onSubmit={onSubmitStanceMatrix}
             onChooseOption={onChooseStanceOption}
             onReset={onResetStanceMatrix}
@@ -655,6 +646,7 @@ export function GameGrid({
         <div className="min-h-0 min-w-0">
           <DiaryAndNpcCell
             day={day}
+            currentStageName={currentStageName}
             diaryEntries={diaryEntries}
             interactingNpc={interactingNpc}
             onInspectNpc={onInspectNpc}

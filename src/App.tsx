@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameGrid } from './components/GameGrid';
 import { GameModals } from './components/GameModals';
 import { TitleScreen } from './components/TitleScreen';
@@ -50,6 +50,7 @@ import {
   createStoryLogEntry,
   FRIDGE_MEAL_BY_INTENT,
   getArchetypeById,
+  getDay1ClockBadgeLabel,
   getDay1ContextualPanel,
   getDay1NavigationGuide,
   getSegmentClockStageIndex,
@@ -59,7 +60,11 @@ import {
   pickNextCoffeeCustomer,
   resolveDay1SkillCheck,
 } from './data/day1Path';
-import { getIntentById, getStanceById } from './data/stanceMatrix';
+import {
+  computeStanceChoiceEffects,
+  getIntentById,
+  getStanceById,
+} from './data/stanceMatrix';
 import type {
   ActiveLocationState,
   ActiveScreen,
@@ -126,27 +131,41 @@ function createDiaryEntry(
   stageIndex: number,
   category: DiaryEntryCategory,
   text: string,
-  npcId?: string
+  npcId?: string,
+  stageNameOverride?: string
 ): DiaryEntry {
   const stage = TIME_STAGES[stageIndex] ?? TIME_STAGES[1];
   return {
     id: `diary-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     day,
-    stageName: stage.name,
+    stageName: stageNameOverride ?? stage.name,
     category,
     text,
     ...(npcId ? { npcId } : {}),
   };
 }
 
-function createMorningDiaryEntry(weatherState: ActiveWeatherState): DiaryEntry {
+function createMorningDiaryEntry(
+  weatherState: ActiveWeatherState,
+  stageNameOverride?: string
+): DiaryEntry {
   const weatherDef = getWeatherEventById(weatherState.eventId);
   return createDiaryEntry(
     weatherState.day,
     1,
     'morning',
-    `Woke up to ${weatherDef.name}. ${weatherDef.moodSummary}`
+    `Woke up to ${weatherDef.name}. ${weatherDef.moodSummary}`,
+    undefined,
+    stageNameOverride
   );
+}
+
+function getDiaryStageNameForStoryBeat(beat: Day1StoryLogEntry): string {
+  if (beat.segment === 'intro') {
+    return `Intro ${beat.slot}/3`;
+  }
+  const stageIdx = getSegmentClockStageIndex(beat.segment, beat.slot);
+  return TIME_STAGES[stageIdx]?.name ?? 'Dawn-1';
 }
 
 export function App() {
@@ -199,6 +218,8 @@ export function App() {
     text: string;
     targetName?: string;
     statFocus: string;
+    effectSummary?: string;
+    effectTone?: 'positive' | 'mixed' | 'negative';
   } | null>(null);
   const [locationClimate, setLocationClimate] = useState<{
     baseTemp: number;
@@ -309,23 +330,53 @@ export function App() {
     ]
   );
 
+  const lastCataloguedStoryIdRef = useRef<string | null>(null);
+
   const appendDiaryEntry = useCallback(
     (
       category: DiaryEntryCategory,
       text: string,
-      opts?: { day?: number; stageIndex?: number; npcId?: string }
+      opts?: { day?: number; stageIndex?: number; stageName?: string; npcId?: string }
     ) => {
+      const resolvedStageIndex = opts?.stageIndex ?? clock.stageIndex;
+      const defaultStageOverride =
+        opts?.stageIndex === undefined ? (getDay1ClockBadgeLabel(day1Story) ?? undefined) : undefined;
       const entry = createDiaryEntry(
         opts?.day ?? clock.day,
-        opts?.stageIndex ?? clock.stageIndex,
+        resolvedStageIndex,
         category,
         text,
-        opts?.npcId
+        opts?.npcId,
+        opts?.stageName ?? defaultStageOverride
       );
       setDiaryEntries((prev) => [entry, ...prev.slice(0, 199)]);
     },
-    [clock.day, clock.stageIndex]
+    [clock.day, clock.stageIndex, day1Story]
   );
+
+  // Catalogue every new Day 1 story beat into Cell 21's Diary so Cell 14 can stay strictly current-only
+  useEffect(() => {
+    const latestBeat = day1Story.storyLog[0];
+    if (!latestBeat || latestBeat.id === lastCataloguedStoryIdRef.current) return;
+    lastCataloguedStoryIdRef.current = latestBeat.id;
+
+    const beatStageName = getDiaryStageNameForStoryBeat(latestBeat);
+    const beatStageIdx = getSegmentClockStageIndex(latestBeat.segment, latestBeat.slot);
+    const beatText = `${latestBeat.title}: ${latestBeat.body}${
+      latestBeat.outcome ? ` (${latestBeat.outcome})` : ''
+    }`;
+    const entry = createDiaryEntry(
+      1,
+      beatStageIdx,
+      latestBeat.speaker && latestBeat.speaker !== 'Lily' && latestBeat.speaker !== 'Day 1 Complete'
+        ? 'interaction'
+        : 'note',
+      beatText,
+      undefined,
+      beatStageName
+    );
+    setDiaryEntries((prev) => [entry, ...prev.slice(0, 199)]);
+  }, [day1Story.storyLog]);
 
   const applyStatusDeltas = useCallback((deltas: Partial<Record<number, number>>) => {
     setStatusBars((prev) => {
@@ -356,6 +407,10 @@ export function App() {
 
   const handleNewGame = useCallback(() => {
     const firstMorningWeather = rollMorningWeather(1);
+    const initialStory = createInitialDay1Story();
+    const initialBeat = initialStory.storyLog[0];
+    lastCataloguedStoryIdRef.current = initialBeat?.id ?? null;
+
     setHasStartedGame(true);
     setClock({ day: 1, stageIndex: 1 });
     setWeather(firstMorningWeather);
@@ -369,15 +424,19 @@ export function App() {
     });
     setNpcScores(createInitialNpcScores());
     setWardrobe(createIntroWakeupWardrobe());
-    setDay1Story(createInitialDay1Story());
+    setDay1Story(initialStory);
     setDiaryEntries([
       createDiaryEntry(
         1,
         1,
         'note',
-        'Woke up feeling completely different. Need to check the Bathroom mirror (1.3).'
+        initialBeat
+          ? `${initialBeat.title}: ${initialBeat.body}`
+          : 'Woke up feeling completely different. Need to check the Bathroom mirror (1.3).',
+        undefined,
+        'Intro 1/3'
       ),
-      createMorningDiaryEntry(firstMorningWeather),
+      createMorningDiaryEntry(firstMorningWeather, 'Intro 1/3'),
     ]);
     setInteractingNpcId(null);
     setSelectedStance(null);
@@ -392,6 +451,9 @@ export function App() {
 
   const applySnapshot = useCallback((snapshot: GameSaveSnapshot) => {
     const resolvedWeather = snapshot.weather ?? createInitialWeather(snapshot.day);
+    const restoredStory = snapshot.day1Story ?? createCompletedDay1Story();
+    lastCataloguedStoryIdRef.current = restoredStory.storyLog[0]?.id ?? null;
+
     setClock({ day: snapshot.day, stageIndex: snapshot.stageIndex });
     setStatusBars({ ...INITIAL_STATUS_BARS, ...snapshot.statusBars });
     setActiveLocation(snapshot.activeLocation);
@@ -399,7 +461,7 @@ export function App() {
     setNpcScores({ ...createInitialNpcScores(), ...snapshot.npcScores });
     setWeather(resolvedWeather);
     setWardrobe(normalizeWardrobeState(snapshot.wardrobe));
-    setDay1Story(snapshot.day1Story ?? createCompletedDay1Story());
+    setDay1Story(restoredStory);
     setDiaryEntries(
       snapshot.diaryEntries && snapshot.diaryEntries.length > 0
         ? snapshot.diaryEntries
@@ -481,6 +543,7 @@ export function App() {
 
   const handleAdvanceTime = useCallback(() => {
     if (day1Story.active && !settings.devMode) return;
+    setLatestActionBeat(null);
     advanceTimeAndCheckMorning();
   }, [day1Story.active, settings.devMode, advanceTimeAndCheckMorning]);
 
@@ -1070,6 +1133,7 @@ export function App() {
       if (isChangingMainLocation || isChangingSubLocation) {
         setStanceMatrixResult(null);
         setStanceMatrixError(null);
+        setLatestActionBeat(null);
       }
 
       if (day1Story.active) {
@@ -1122,6 +1186,7 @@ export function App() {
         appendDiaryEntry('travel', `Stepped into ${sub.name}.`);
         setStanceMatrixResult(null);
         setStanceMatrixError(null);
+        setLatestActionBeat(null);
       }
       setActiveLocation(resolved);
       setActiveModal(null);
@@ -1254,6 +1319,9 @@ export function App() {
 
   const handleDay1ContextualAction = useCallback(
     (actionId: string) => {
+      if (actionId !== 'open-closet-modal' && actionId !== 'open-map-guided') {
+        setLatestActionBeat(null);
+      }
       // Quick room travel triggers
       if (actionId === 'go-bathroom-mirror') {
         handleSelectSubLocation('1.3');
@@ -1779,9 +1847,62 @@ export function App() {
       const stanceDef = getStanceById(selectedStance);
       const intentDef = getIntentById(selectedIntent);
       const pairLabel = `${stanceDef?.label ?? 'STANCE'} × ${intentDef?.label ?? 'INTENT'}`;
-      const targetNpc = interactingNpcId
-        ? (INITIAL_NPCS.find((n) => n.id === interactingNpcId) ?? null)
+
+      // Resolve active NPC (explicitly selected, or the Day 1 scene partner)
+      const fallbackDay1NpcId: string | null = day1Story.active
+        ? day1Story.segment === 'dawn'
+          ? day1Story.slot === 1
+            ? day1Story.dawn.firstAnchor
+            : day1Story.slot === 2
+              ? day1Story.dawn.firstAnchor === 'mitch'
+                ? 'ashley'
+                : 'mitch'
+              : day1Story.slot === 3
+                ? 'veronica'
+                : null
+          : day1Story.segment === 'day'
+            ? day1Story.slot === 2
+              ? 'jax'
+              : day1Story.dayShift.activeCustomerId
+            : day1Story.segment === 'evening'
+              ? day1Story.evening.venue === 'boutique'
+                ? 'tiffany'
+                : day1Story.evening.venue === 'nightclub' && day1Story.slot === 1
+                  ? 'alistair'
+                  : day1Story.evening.venue === 'mitch'
+                    ? 'mitch'
+                    : day1Story.evening.venue === 'ashley'
+                      ? 'ashley'
+                      : null
+              : null
         : null;
+
+      const resolvedNpcId = interactingNpcId ?? fallbackDay1NpcId;
+      const targetNpc = resolvedNpcId
+        ? (INITIAL_NPCS.find((n) => n.id === resolvedNpcId) ?? null)
+        : null;
+
+      // Compute & apply core stat deltas (Cells 2-8) and NPC relationship deltas
+      const effects = computeStanceChoiceEffects(
+        selectedStance,
+        selectedIntent,
+        option,
+        targetNpc?.name ?? null
+      );
+
+      if (Object.keys(effects.statDeltas).length > 0) {
+        applyStatusDeltas(effects.statDeltas);
+      }
+
+      if (targetNpc) {
+        (Object.entries(effects.npcDeltas) as Array<[RelationalScoreKey, number | undefined]>).forEach(
+          ([scoreKey, delta]) => {
+            if (typeof delta === 'number' && delta !== 0) {
+              handleAdjustNpcScore(targetNpc.id, scoreKey, delta);
+            }
+          }
+        );
+      }
 
       setLatestActionBeat({
         id: `beat-${Date.now()}`,
@@ -1789,29 +1910,26 @@ export function App() {
         text: option.text,
         targetName: targetNpc?.name,
         statFocus: option.statFocus,
+        effectSummary: effects.effectSummary || undefined,
+        effectTone: effects.tone,
       });
 
+      const effectSuffix = effects.effectSummary ? ` (${effects.effectSummary})` : '';
       appendDiaryEntry(
         targetNpc ? 'interaction' : 'note',
         targetNpc
-          ? `[${pairLabel}] To ${targetNpc.name}: "${option.text}"`
-          : `[${pairLabel}] ${option.text}`,
+          ? `[${pairLabel}] To ${targetNpc.name}: "${option.text}"${effectSuffix}`
+          : `[${pairLabel}] ${option.text}${effectSuffix}`,
         targetNpc ? { npcId: targetNpc.id } : undefined
       );
 
       // Resolve Day 1 Guided Path progression when active
       if (day1Story.active) {
-        const trustDelta =
-          option.alignment === 'bonus' ? 5 : option.alignment === 'penalty' ? -2 : 2;
-        const famDelta = option.alignment === 'penalty' ? 1 : 4;
-
         // DAWN SEGMENT
         if (day1Story.segment === 'dawn') {
           if (day1Story.slot === 1 && day1Story.dawn.firstAnchor) {
             const first = day1Story.dawn.firstAnchor;
             const second = first === 'mitch' ? 'ashley' : 'mitch';
-            handleAdjustNpcScore(first, 'familiarity', famDelta);
-            handleAdjustNpcScore(first, 'trust', trustDelta);
             setClock({ day: 1, stageIndex: getSegmentClockStageIndex('dawn', 2) });
             setInteractingNpcId(null);
             setDay1Story((prev) => ({
@@ -1837,8 +1955,6 @@ export function App() {
             }));
           } else if (day1Story.slot === 2) {
             const second = day1Story.dawn.firstAnchor === 'mitch' ? 'ashley' : 'mitch';
-            handleAdjustNpcScore(second, 'familiarity', famDelta);
-            handleAdjustNpcScore(second, 'trust', trustDelta);
             setClock({ day: 1, stageIndex: getSegmentClockStageIndex('dawn', 3) });
             setInteractingNpcId(null);
             setDay1Story((prev) => ({
@@ -1861,8 +1977,6 @@ export function App() {
               ],
             }));
           } else if (day1Story.slot === 3 && !day1Story.dawn.hiredByVeronica) {
-            handleAdjustNpcScore('veronica', 'familiarity', famDelta);
-            handleAdjustNpcScore('veronica', 'trust', trustDelta);
             setWardrobe((prev) => grantWardrobeItemToInventory(prev, COFFEE_UNIFORM_ITEM_ID));
             setDay1Story((prev) => ({
               ...prev,
@@ -1901,16 +2015,13 @@ export function App() {
               applyStatusDeltas({ 6: -3 }); // Heightened afternoon rush Vitality strain
             }
             if (day1Story.dayShift.activeCustomerId) {
-              handleAdjustNpcScore(
-                day1Story.dayShift.activeCustomerId,
-                'familiarity',
-                check.passed ? 5 : 2
-              );
-              handleAdjustNpcScore(
-                day1Story.dayShift.activeCustomerId,
-                'trust',
-                check.passed ? 4 : -1
-              );
+              // Skill-check bonus/penalty on top of base stance interaction deltas
+              if (check.passed) {
+                handleAdjustNpcScore(day1Story.dayShift.activeCustomerId, 'familiarity', 2);
+                handleAdjustNpcScore(day1Story.dayShift.activeCustomerId, 'trust', 2);
+              } else {
+                handleAdjustNpcScore(day1Story.dayShift.activeCustomerId, 'trust', -2);
+              }
             }
 
             const nextMorningPasses =
@@ -2022,8 +2133,7 @@ export function App() {
             }
           } else if (day1Story.slot === 2) {
             // Day Slot 2 (Basement with Jax) -> Advance to Day Slot 3 (Afternoon Rush)
-            handleAdjustNpcScore('jax', 'familiarity', famDelta + 2);
-            handleAdjustNpcScore('jax', 'trust', trustDelta);
+            handleAdjustNpcScore('jax', 'familiarity', 2); // Extra basement shift teamwork bonus
             setClock({ day: 1, stageIndex: getSegmentClockStageIndex('day', 3) });
             setInteractingNpcId(null);
             setDay1Story((prev) => ({
@@ -2062,8 +2172,6 @@ export function App() {
           // 1. BOUTIQUE
           if (venue === 'boutique') {
             if (day1Story.slot === 1) {
-              handleAdjustNpcScore('tiffany', 'familiarity', famDelta);
-              handleAdjustNpcScore('tiffany', 'trust', trustDelta);
               setClock({ day: 1, stageIndex: getSegmentClockStageIndex('evening', 2) });
               setDay1Story((prev) => ({
                 ...prev,
@@ -2084,7 +2192,6 @@ export function App() {
               const checkCell = option.statFocus.toUpperCase().includes('WIT') ? 3 : 2;
               const check = resolveDay1SkillCheck(effectiveStatusBars, checkCell, option.alignment, 0);
               const discount = check.passed ? 0.25 : option.alignment === 'penalty' ? 0.05 : 0.1;
-              handleAdjustNpcScore('tiffany', 'familiarity', 4);
               setDay1Story((prev) => ({
                 ...prev,
                 evening: { ...prev.evening, boutiqueDiscount: discount },
@@ -2115,7 +2222,6 @@ export function App() {
               const confVal = effectiveStatusBars[2]?.value ?? 10;
               const checkCell = graceVal >= confVal ? 4 : 2;
               const check = resolveDay1SkillCheck(effectiveStatusBars, checkCell, option.alignment, 1);
-              handleAdjustNpcScore('alistair', 'familiarity', 4);
 
               if (check.passed) {
                 setClock({ day: 1, stageIndex: getSegmentClockStageIndex('evening', 2) });
@@ -2174,8 +2280,7 @@ export function App() {
               const check = resolveDay1SkillCheck(effectiveStatusBars, 4, option.alignment, 0);
               const unlockedVip = check.passed;
               if (targetNpc) {
-                handleAdjustNpcScore(targetNpc.id, 'familiarity', 5);
-                handleAdjustNpcScore(targetNpc.id, 'attraction', check.passed ? 5 : 2);
+                handleAdjustNpcScore(targetNpc.id, 'attraction', check.passed ? 3 : 1);
               }
               setClock({ day: 1, stageIndex: getSegmentClockStageIndex('evening', 3) });
               setInteractingNpcId(null);
@@ -2206,10 +2311,6 @@ export function App() {
                 ],
               }));
             } else {
-              if (targetNpc) {
-                handleAdjustNpcScore(targetNpc.id, 'familiarity', 5);
-                handleAdjustNpcScore(targetNpc.id, 'trust', trustDelta);
-              }
               completeDay1ToFreeRoam(
                 'Nightclub Finale Complete',
                 `You wrap up an electric first night at Shut Up & Dance${day1Story.evening.clubArea === 'vip' ? ' inside the VIP Lounge' : ''} and head home with the city wide open tomorrow.`,
@@ -2220,12 +2321,8 @@ export function App() {
 
           // 3. BAR
           else if (venue === 'bar') {
-            if (targetNpc) {
-              handleAdjustNpcScore(targetNpc.id, 'familiarity', famDelta);
-              handleAdjustNpcScore(targetNpc.id, 'trust', trustDelta);
-            }
-            if (day1Story.evening.barSpot === 'both') {
-              handleAdjustNpcScore('damian', 'familiarity', famDelta);
+            if (day1Story.evening.barSpot === 'both' && targetNpc?.id !== 'damian') {
+              handleAdjustNpcScore('damian', 'familiarity', 3);
             }
 
             if (day1Story.slot === 1) {
@@ -2275,8 +2372,6 @@ export function App() {
 
           // 4. MITCH'S HOUSE
           else if (venue === 'mitch') {
-            handleAdjustNpcScore('mitch', 'familiarity', 4);
-            handleAdjustNpcScore('mitch', 'trust', Math.max(2, trustDelta));
 
             if (day1Story.slot === 1) {
               setClock({ day: 1, stageIndex: getSegmentClockStageIndex('evening', 2) });

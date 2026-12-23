@@ -303,24 +303,33 @@ async function startServer() {
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Failed to generate AI options.';
-      console.error('[stance-matrix/choices] Gemini error:', err);
 
       const status =
-        /API_KEY_INVALID|400/i.test(message)
-          ? 400
-          : /PERMISSION_DENIED|403/i.test(message)
-            ? 403
-            : /RESOURCE_EXHAUSTED|429/i.test(message)
-              ? 429
-              : 500;
+        /payment_required|prepayment credits|billing|402/i.test(message)
+          ? 402
+          : /API_KEY_INVALID|400/i.test(message)
+            ? 400
+            : /PERMISSION_DENIED|403/i.test(message)
+              ? 403
+              : /RESOURCE_EXHAUSTED|429/i.test(message)
+                ? 429
+                : 500;
+
+      if (status === 500) {
+        console.error('[stance-matrix/choices] Gemini error:', err);
+      } else {
+        console.warn(`[stance-matrix/choices] Gemini upstream status ${status}: ${message}`);
+      }
 
       res.status(status).json({
         error:
-          status === 400 || status === 403
-            ? 'Gemini API key error — check your key in Settings > Secrets.'
-            : status === 429
-              ? 'Gemini rate limit reached. Wait a moment and retry.'
-              : `Could not generate AI options: ${message}`,
+          status === 402
+            ? 'Gemini API credits are depleted (402). Add credits in AI Studio Billing, switch to your Local LLM Server in AI Settings, or use Scripted Choices below.'
+            : status === 400 || status === 403
+              ? 'Gemini API key error — check your key in Settings > Secrets, or switch to Local LLM / Scripted Choices.'
+              : status === 429
+                ? 'Gemini rate limit reached. Wait a moment and retry, or use Scripted Choices.'
+                : `Could not generate AI options: ${message}`,
       });
     }
   });
