@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getNpcAssetPaths } from '../../data/npcs';
+import { useGithubAssetRevision } from '../../utils/githubAssets';
 import type { NpcProfile } from '../../types/game';
 
 interface SceneNpcStripProps {
@@ -30,8 +31,9 @@ export function SceneNpcStrip({
   onSelectNpc,
   onEndInteraction,
 }: SceneNpcStripProps) {
+  useGithubAssetRevision();
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [failedPortraits, setFailedPortraits] = useState<Record<string, boolean>>({});
+  const [failedPortraitUrls, setFailedPortraitUrls] = useState<Record<string, boolean>>({});
   const [scrollState, setScrollState] = useState({
     canLeft: false,
     canRight: false,
@@ -147,7 +149,7 @@ export function SceneNpcStrip({
         {npcs.map((npc) => {
           const isSelected = interactingNpcId === npc.id;
           const assets = getNpcAssetPaths(npc.id);
-          const showImg = !failedPortraits[npc.id];
+          const showImg = !failedPortraitUrls[assets.profileImage];
 
           return (
             <button
@@ -184,11 +186,15 @@ export function SceneNpcStrip({
               >
                 {showImg ? (
                   <img
+                    key={assets.profileImage}
                     src={assets.profileImage}
                     alt={npc.name}
                     referrerPolicy="no-referrer"
                     onError={() =>
-                      setFailedPortraits((prev) => ({ ...prev, [npc.id]: true }))
+                      setFailedPortraitUrls((prev) => ({
+                        ...prev,
+                        [assets.profileImage]: true,
+                      }))
                     }
                     className="h-full w-full object-cover"
                   />

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   Brain,
   Feather,
@@ -214,9 +215,12 @@ function MetricIcon({ kind }: { kind: StatusMetricKind }) {
   }
 }
 
+const STAT_PULSE_DURATION_MS = 1400;
+
 /**
- * Self-contained dynamic status bar cell supporting animated liquid fill/drain
- * for Location Temperature (vertical thermometer) and Lily's 7 Core Attributes.
+ * Self-contained dynamic status bar cell supporting animated liquid fill/drain,
+ * live change-pulse highlights, and floating delta feedback for Location Temperature
+ * and Lily's 7 Core Attributes.
  */
 export function StatusCell({
   cellId,
@@ -242,6 +246,44 @@ export function StatusCell({
   const qualitative = getQualitativeLevel(kind, percent);
   const displayName = fullName ?? label;
   const readout = formatReadout(clampedValue, safeMax, percent, displayMode);
+
+  // Track live stat value deltas to fire a crisp visual pulse + floating delta label
+  const prevValueRef = useRef<number>(clampedValue);
+  const pulseTimerRef = useRef<number | null>(null);
+  const [pulseState, setPulseState] = useState<{
+    delta: number;
+    key: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const prev = prevValueRef.current;
+    prevValueRef.current = clampedValue;
+    const diff = clampedValue - prev;
+    if (diff === 0) return;
+
+    if (pulseTimerRef.current !== null) {
+      window.clearTimeout(pulseTimerRef.current);
+    }
+
+    setPulseState((cur) => ({
+      delta: diff,
+      key: (cur?.key ?? 0) + 1,
+    }));
+
+    pulseTimerRef.current = window.setTimeout(() => {
+      setPulseState(null);
+      pulseTimerRef.current = null;
+    }, STAT_PULSE_DURATION_MS);
+  }, [clampedValue]);
+
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current !== null) {
+        window.clearTimeout(pulseTimerRef.current);
+      }
+    };
+  }, []);
+
   const signedDelta =
     modifierDelta !== 0
       ? modifierDelta > 0
@@ -255,6 +297,11 @@ export function StatusCell({
         ? ` | Outfit ${signedDelta}`
         : '';
   const tooltipText = `Cell ${cellId} · ${displayName}: ${readout} (${qualitative})${modifierTooltip}${focus ? ` — ${focus}` : ''}`;
+
+  const pulseLabel = pulseState
+    ? `${pulseState.delta > 0 ? '+' : ''}${pulseState.delta}${displayMode === 'degrees' ? '°' : ''}`
+    : null;
+  const pulsePositive = (pulseState?.delta ?? 0) > 0;
 
   if (orientation === 'vertical') {
     return (
@@ -272,6 +319,17 @@ export function StatusCell({
           className={`pointer-events-none absolute inset-0 transition-transform duration-300 ease-out ${style.ambientTint}`}
           style={{ transform: `translateY(${100 - percent}%)` }}
         />
+
+        {/* Value-Change Pulse Overlay */}
+        {pulseState && (
+          <div
+            key={pulseState.key}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 z-0 ${
+              pulsePositive ? 'stat-cell-pulse-up' : 'stat-cell-pulse-down'
+            }`}
+          />
+        )}
 
         {/* Top: Cell Index + Thermometer Icon */}
         <div
@@ -324,6 +382,19 @@ export function StatusCell({
           data-cell-layer="info"
           className="relative z-10 flex flex-col items-center gap-0.5"
         >
+          {pulseState && pulseLabel && (
+            <span
+              key={pulseState.key}
+              aria-hidden="true"
+              className={`stat-delta-float pointer-events-none text-[10px] font-extrabold tabular-nums leading-none ${
+                pulsePositive
+                  ? 'text-emerald-600 dark:text-emerald-300'
+                  : 'text-rose-600 dark:text-rose-300'
+              }`}
+            >
+              {pulseLabel}
+            </span>
+          )}
           {showControls && onAdjust && (
             <button
               type="button"
@@ -360,6 +431,17 @@ export function StatusCell({
         style={{ transform: `translateX(${percent - 100}%)` }}
       />
 
+      {/* Value-Change Pulse Flash Sheen */}
+      {pulseState && (
+        <div
+          key={pulseState.key}
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-0 ${
+            pulsePositive ? 'stat-cell-pulse-up' : 'stat-cell-pulse-down'
+          }`}
+        />
+      )}
+
       {/* Left: Cell Number + Icon + Metric Name */}
       <div
         data-cell-layer="header"
@@ -370,11 +452,25 @@ export function StatusCell({
         <span className="truncate font-semibold">{label}</span>
       </div>
 
-      {/* Right: Animated Liquid Track + Tabular Readout + Optional Dev Controls */}
+      {/* Right: Animated Liquid Track + Tabular Readout + Floating Delta + Optional Dev Controls */}
       <div
         data-cell-layer="info"
         className="relative z-10 flex shrink-0 items-center gap-1.5"
       >
+        {pulseState && pulseLabel && (
+          <span
+            key={pulseState.key}
+            aria-hidden="true"
+            className={`stat-delta-float pointer-events-none text-[11px] font-extrabold tabular-nums leading-none ${
+              pulsePositive
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : 'text-rose-700 dark:text-rose-300'
+            }`}
+          >
+            {pulseLabel}
+          </span>
+        )}
+
         <div
           role="progressbar"
           aria-label={displayName}

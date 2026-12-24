@@ -25,6 +25,7 @@ import {
   MAP_IMAGE_WIDTH,
 } from '../data/locations';
 import { getNpcAssetPaths, INITIAL_NPCS } from '../data/npcs';
+import { useGithubAssetRevision } from '../utils/githubAssets';
 import {
   getTimeSegmentFromStageIndex,
   isNpcAtLocationAtStage,
@@ -84,8 +85,10 @@ function LocationNpcTile({
   npc: NpcProfile;
   onClick?: () => void;
 }) {
-  const [portraitFailed, setPortraitFailed] = useState(false);
+  useGithubAssetRevision();
   const assets = getNpcAssetPaths(npc.id);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const portraitFailed = failedUrl === assets.profileImage;
 
   return (
     <button
@@ -96,9 +99,11 @@ function LocationNpcTile({
       <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
         {!portraitFailed ? (
           <img
+            key={assets.profileImage}
             src={assets.profileImage}
             alt={`${npc.name} profile`}
-            onError={() => setPortraitFailed(true)}
+            referrerPolicy="no-referrer"
+            onError={() => setFailedUrl(assets.profileImage)}
             className="h-full w-full object-cover"
           />
         ) : (

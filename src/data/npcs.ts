@@ -6,6 +6,7 @@ import type {
   RelationalScores,
 } from '../types/game';
 import { assetUrl } from '../utils/assetUrl';
+import { resolveGithubNpcAssets } from '../utils/githubAssets';
 
 export const NPC_GROUPS: ReadonlyArray<{ id: NpcGroupId; label: string }> = [
   { id: 'anchors', label: 'Anchors / Core' },
@@ -1006,13 +1007,20 @@ export function getGroupLabel(groupId: NpcGroupId): string {
 
 export function getNpcAssetPaths(npcId: string) {
   const base = assetUrl(`assets/characters/${npcId}`);
+  const github = resolveGithubNpcAssets(npcId);
+  const localProfile = `${base}/profile/profile.png`;
+  const localNeutral = `${base}/neutral/neutral.png`;
+
   return {
     baseDir: base,
     profileDir: `${base}/profile`,
-    profileImage: `${base}/profile/profile.png`,
+    profileImage: github.profileImage ?? github.neutralImage ?? localProfile,
     neutralDir: `${base}/neutral`,
-    neutralImage: `${base}/neutral/neutral.png`,
+    neutralImage: github.neutralImage ?? github.profileImage ?? localNeutral,
     emotionalDir: `${base}/emotional`,
+    profileImages: github.profileImages,
+    neutralImages: github.neutralImages,
+    emotionalImages: github.emotionalImages,
   };
 }
 

@@ -18,6 +18,7 @@ import {
   NPC_GROUPS,
   RELATIONAL_SCORE_META,
 } from '../data/npcs';
+import { useGithubAssetRevision } from '../utils/githubAssets';
 import {
   getNpcCurrentSpot,
   getNpcSchedule,
@@ -57,8 +58,9 @@ export function CharactersModalView({
   );
   const [selectedGroup, setSelectedGroup] = useState<'all' | NpcGroupId>('all');
   const [mobileShowDetail, setMobileShowDetail] = useState(Boolean(initialSelectedNpcId));
+  useGithubAssetRevision();
   const [query, setQuery] = useState('');
-  const [failedPortraitIds, setFailedPortraitIds] = useState<Record<string, boolean>>({});
+  const [failedPortraitUrls, setFailedPortraitUrls] = useState<Record<string, boolean>>({});
   const activeSegment = getTimeSegmentFromStageIndex(stageIndex);
 
   const filteredNpcs = useMemo(() => {
@@ -88,7 +90,7 @@ export function CharactersModalView({
     stageIndex
   );
   const selectedNpcAssets = getNpcAssetPaths(selectedNpc.id);
-  const showPortrait = !failedPortraitIds[selectedNpc.id];
+  const showPortrait = !failedPortraitUrls[selectedNpcAssets.profileImage];
 
   return (
     <div className="flex flex-1 min-h-0 flex-col gap-2.5">
@@ -234,12 +236,15 @@ export function CharactersModalView({
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-cell)]">
                   {showPortrait ? (
                     <img
-                      key={selectedNpc.id}
+                      key={selectedNpcAssets.profileImage}
                       src={selectedNpcAssets.profileImage}
                       alt={`${selectedNpc.name} portrait`}
+                      referrerPolicy="no-referrer"
                       onError={() =>
-                        setFailedPortraitIds((prev) =>
-                          prev[selectedNpc.id] ? prev : { ...prev, [selectedNpc.id]: true }
+                        setFailedPortraitUrls((prev) =>
+                          prev[selectedNpcAssets.profileImage]
+                            ? prev
+                            : { ...prev, [selectedNpcAssets.profileImage]: true }
                         )
                       }
                       className="h-full w-full object-cover"

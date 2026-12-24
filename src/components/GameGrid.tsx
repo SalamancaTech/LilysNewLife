@@ -41,6 +41,11 @@ import type {
   StatusBarState,
   WardrobeState,
 } from '../types/game';
+import {
+  resolveGithubLocationBackdrop,
+  useGithubAssetRevision,
+  type NpcMood,
+} from '../utils/githubAssets';
 import { useStagedSwap } from '../utils/usePresenceTransition';
 import { CharacterPortraitCell } from './cells/CharacterPortraitCell';
 import { ClockCell } from './cells/ClockCell';
@@ -148,7 +153,8 @@ export function GameGrid({
   onOpenModal,
   onInspectNpc,
 }: GameGridProps) {
-  const [failedSceneUrl, setFailedSceneUrl] = useState<string | null>(null);
+  useGithubAssetRevision();
+  const [failedSceneUrls, setFailedSceneUrls] = useState<Record<string, boolean>>({});
   const archetypeDef = getArchetypeById(day1Story.archetype);
   const clockStageOverride = getDay1ClockBadgeLabel(day1Story);
   const currentStageName =
@@ -162,22 +168,51 @@ export function GameGrid({
     currentLocation,
     activeLocation.subLocationId
   );
+
+  // Resolve local scene image first, falling back seamlessly to GitHub location/sub-location backdrops
+  const githubBackdropUrl = resolveGithubLocationBackdrop(
+    currentLocation.slug,
+    currentSubLocation.slug
+  );
+  const resolvedSceneImageUrl =
+    sceneImageUrl && !failedSceneUrls[sceneImageUrl]
+      ? sceneImageUrl
+      : githubBackdropUrl && !failedSceneUrls[githubBackdropUrl]
+        ? githubBackdropUrl
+        : null;
+
   const sceneKey = `${activeLocation.locationId}:${activeLocation.subLocationId}`;
   const { displayed: displayedScene, phase: scenePhase } = useStagedSwap(
     {
       location: currentLocation,
       subLocation: currentSubLocation,
-      imageUrl: sceneImageUrl,
+      imageUrl: resolvedSceneImageUrl,
     },
     sceneKey,
     140,
     240
   );
   const showSceneImage = Boolean(
-    displayedScene.imageUrl && failedSceneUrl !== displayedScene.imageUrl
+    displayedScene.imageUrl && !failedSceneUrls[displayedScene.imageUrl]
   );
   const weatherDef = getWeatherEventById(weather.eventId);
   const currentTempShift = getWeatherTempShift(isLocationIndoor, weather);
+
+  // Day 1 next-stop subtle glow cues (Map Cell 18 vs. Areas Cell 19 vs. Closet quick-open)
+  const needsMapTravel =
+    navigationGuide.active &&
+    navigationGuide.recommendedLocationIds.length > 0 &&
+    !navigationGuide.recommendedLocationIds.includes(activeLocation.locationId);
+  const needsRoomChange =
+    navigationGuide.active &&
+    !needsMapTravel &&
+    navigationGuide.recommendedSubLocationIds.length > 0 &&
+    !navigationGuide.recommendedSubLocationIds.includes(activeLocation.subLocationId);
+  const needsClosetOpen =
+    navigationGuide.active &&
+    isAtLilyCloset &&
+    day1Story.segment === 'intro' &&
+    day1Story.slot === 2;
 
   const npcsAtCurrentLocation = INITIAL_NPCS.filter((npc) =>
     isNpcAtLocationAtStage(npc, activeLocation.locationId, stageIndex)
@@ -185,6 +220,15 @@ export function GameGrid({
   const interactingNpc = interactingNpcId
     ? (INITIAL_NPCS.find((npc) => npc.id === interactingNpcId) ?? null)
     : null;
+
+  const activeNpcMood: NpcMood =
+    interactingNpc && latestActionBeat?.targetName === interactingNpc.name
+      ? latestActionBeat.effectTone === 'positive'
+        ? 'positive'
+        : latestActionBeat.effectTone === 'negative'
+          ? 'negative'
+          : 'neutral'
+      : 'neutral';
 
   const stanceWheelItems = useMemo(
     () =>
@@ -352,10 +396,18 @@ export function GameGrid({
                 {showSceneImage && displayedScene.imageUrl ? (
                   <div className="relative flex flex-1 min-h-[112px] flex-col justify-between overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)]">
                     <img
+                      key={displayedScene.imageUrl}
                       src={displayedScene.imageUrl}
                       alt={`${displayedScene.subLocation.name} at ${displayedScene.location.name}`}
                       referrerPolicy="no-referrer"
-                      onError={() => setFailedSceneUrl(displayedScene.imageUrl)}
+                      onError={() => {
+                        const failed = displayedScene.imageUrl;
+                        if (failed) {
+                          setFailedSceneUrls((prev) =>
+                            prev[failed] ? prev : { ...prev, [failed]: true }
+                          );
+                        }
+                      }}
                       className="absolute inset-0 h-full w-full object-cover"
                     />
                     <div className="relative z-10 w-full bg-gradient-to-b from-black/75 via-black/35 to-transparent px-3 py-2 text-white">
@@ -414,7 +466,9 @@ export function GameGrid({
                     <button
                       type="button"
                       onClick={() => onOpenModal('closet')}
-                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent-primary)] bg-[var(--surface-control)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-primary)] shadow-[var(--glow-btn)] transition-colors hover:bg-[var(--surface-cell-hover)]"
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--accent-primary)] bg-[var(--surface-control)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-primary)] shadow-[var(--glow-btn)] transition-colors hover:bg-[var(--surface-cell-hover)] ${
+                        needsClosetOpen ? 'day1-nav-glow-ring' : ''
+                      }`}
                     >
                       <DoorOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Closet ({wardrobe.closetIds.length})</span>
@@ -471,7 +525,17 @@ export function GameGrid({
                     )}
                   </div>
                   <p className="mt-0.5 text-xs font-semibold leading-snug text-[var(--ink-secondary)]">
-                    {navigationGuide.objectiveSummary}
+                    <span>{navigationGuide.objectiveSummary}</span>
+                    {needsMapTravel && (
+                      <span className="ml-1.5 font-bold text-[var(--accent-primary)]">
+                        · Open Map (18)
+                      </span>
+                    )}
+                    {needsRoomChange && (
+                      <span className="ml-1.5 font-bold text-[var(--accent-primary)]">
+                        · Open Areas (19)
+                      </span>
+                    )}
                   </p>
                 </div>
               )}
@@ -630,6 +694,8 @@ export function GameGrid({
             currentLocationName={currentLocation.name}
             currentSubLocationName={currentSubLocation.name}
             areaCount={currentLocation.subLocations.length}
+            highlightMap={needsMapTravel}
+            highlightAreas={needsRoomChange}
             onOpenMap={() => onOpenModal('map')}
             onOpenSubLocations={() => onOpenModal('sub-locations')}
           />
@@ -649,6 +715,7 @@ export function GameGrid({
             currentStageName={currentStageName}
             diaryEntries={diaryEntries}
             interactingNpc={interactingNpc}
+            npcMood={activeNpcMood}
             onInspectNpc={onInspectNpc}
             onEndInteraction={onEndNpcInteraction}
           />

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   BookHeart,
   ChevronDown,
+  Images,
   MapPin,
   MessageCircle,
   Shirt,
@@ -11,6 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { getNpcAssetPaths } from '../../data/npcs';
+import {
+  resolveGithubNpcMoodImage,
+  useGithubAssetRevision,
+  type NpcMood,
+} from '../../utils/githubAssets';
 import type { DiaryEntry, DiaryEntryCategory, NpcProfile } from '../../types/game';
 import { useStagedSwap } from '../../utils/usePresenceTransition';
 
@@ -19,6 +25,7 @@ interface DiaryAndNpcCellProps {
   currentStageName: string;
   diaryEntries: ReadonlyArray<DiaryEntry>;
   interactingNpc: NpcProfile | null;
+  npcMood?: NpcMood;
   onInspectNpc: (npcId: string) => void;
   onEndInteraction: () => void;
 }
@@ -101,15 +108,16 @@ export function DiaryAndNpcCell({
   currentStageName,
   diaryEntries,
   interactingNpc,
+  npcMood = 'neutral',
   onInspectNpc,
   onEndInteraction,
 }: DiaryAndNpcCellProps) {
   const [mode, setMode] = useState<Cell21Mode>(interactingNpc ? 'npc' : 'diary');
   const [expandedTurns, setExpandedTurns] = useState<Record<string, boolean>>({});
   const [earlierDaysOpen, setEarlierDaysOpen] = useState(false);
-  const [imageStageByNpc, setImageStageByNpc] = useState<
-    Record<string, 'neutral' | 'profile' | 'fallback'>
-  >({});
+  useGithubAssetRevision();
+  const [failedImageUrls, setFailedImageUrls] = useState<Record<string, boolean>>({});
+  const [poseOffsetByNpc, setPoseOffsetByNpc] = useState<Record<string, number>>({});
 
   // Switch cleanly to NPC portrait when a new interaction begins, and back to Diary when it ends
   const interactingNpcId = interactingNpc?.id ?? null;
@@ -120,6 +128,14 @@ export function DiaryAndNpcCell({
       setMode('diary');
     }
   }, [interactingNpcId]);
+
+  // Reset manual pose override when mood shifts so mood portrait takes immediate visual effect
+  useEffect(() => {
+    if (!interactingNpcId || npcMood === 'neutral') return;
+    setPoseOffsetByNpc((prev) =>
+      prev[interactingNpcId] ? { ...prev, [interactingNpcId]: 0 } : prev
+    );
+  }, [interactingNpcId, npcMood]);
 
   const effectiveMode: Cell21Mode = interactingNpc ? mode : 'diary';
   const swapKey =
@@ -178,24 +194,54 @@ export function DiaryAndNpcCell({
   const npcAssetPaths = activeNpcForRender
     ? getNpcAssetPaths(activeNpcForRender.id)
     : null;
-  const currentImgStage = activeNpcForRender
-    ? (imageStageByNpc[activeNpcForRender.id] ?? 'neutral')
-    : 'fallback';
-  const currentNpcImageSrc =
-    npcAssetPaths && currentImgStage === 'neutral'
-      ? npcAssetPaths.neutralImage
-      : npcAssetPaths && currentImgStage === 'profile'
-        ? npcAssetPaths.profileImage
-        : null;
+  const activeMoodImage = activeNpcForRender
+    ? resolveGithubNpcMoodImage(activeNpcForRender.id, npcMood)
+    : null;
 
-  const handleNpcImageError = (npcId: string) => {
-    setImageStageByNpc((prev) => {
-      const cur = prev[npcId] ?? 'neutral';
-      if (cur === 'neutral') {
-        return { ...prev, [npcId]: 'profile' };
-      }
-      return { ...prev, [npcId]: 'fallback' };
-    });
+  // Build ordered unique candidate portrait list: mood portrait -> neutral poses -> emotional poses -> profile fallback
+  const poseCandidates = (() => {
+    if (!npcAssetPaths) return [] as string[];
+    const ordered: string[] = [];
+    const pushUnique = (url: string | null | undefined) => {
+      if (url && !ordered.includes(url)) ordered.push(url);
+    };
+    pushUnique(activeMoodImage);
+    pushUnique(npcAssetPaths.neutralImage);
+    npcAssetPaths.neutralImages.forEach(pushUnique);
+    npcAssetPaths.emotionalImages.forEach(pushUnique);
+    return ordered;
+  })();
+
+  const availableWorkingPoses = poseCandidates.filter((url) => !failedImageUrls[url]);
+  const poseOffset = activeNpcForRender
+    ? (poseOffsetByNpc[activeNpcForRender.id] ?? 0)
+    : 0;
+  const activePoseIndex =
+    availableWorkingPoses.length > 0 ? poseOffset % availableWorkingPoses.length : 0;
+
+  const currentNpcImageSrc = (() => {
+    if (!npcAssetPaths) return null;
+    if (availableWorkingPoses.length > 0) {
+      return availableWorkingPoses[activePoseIndex];
+    }
+    if (!failedImageUrls[npcAssetPaths.profileImage]) {
+      return npcAssetPaths.profileImage;
+    }
+    return null;
+  })();
+
+  const handleCyclePose = () => {
+    if (!activeNpcForRender || availableWorkingPoses.length < 2) return;
+    setPoseOffsetByNpc((prev) => ({
+      ...prev,
+      [activeNpcForRender.id]: ((prev[activeNpcForRender.id] ?? 0) + 1) % availableWorkingPoses.length,
+    }));
+  };
+
+  const handleNpcImageError = (failedSrc: string) => {
+    setFailedImageUrls((prev) =>
+      prev[failedSrc] ? prev : { ...prev, [failedSrc]: true }
+    );
   };
 
   const renderConsolidatedTurn = (turn: ConsolidatedTurnGroup, showDayPrefix = false) => {
@@ -331,10 +377,11 @@ export function DiaryAndNpcCell({
             <div className="relative flex flex-1 min-h-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-slot)] p-2">
               {currentNpcImageSrc ? (
                 <img
+                  key={currentNpcImageSrc}
                   src={currentNpcImageSrc}
                   alt={activeNpcForRender.name}
                   referrerPolicy="no-referrer"
-                  onError={() => handleNpcImageError(activeNpcForRender.id)}
+                  onError={() => handleNpcImageError(currentNpcImageSrc)}
                   className="max-h-full max-w-full object-contain drop-shadow-[0_0_12px_rgba(255,100,180,0.28)]"
                 />
               ) : (
@@ -364,6 +411,20 @@ export function DiaryAndNpcCell({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                {availableWorkingPoses.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleCyclePose}
+                    title={`Switch portrait pose (${activePoseIndex + 1} of ${availableWorkingPoses.length})`}
+                    aria-label={`Switch ${activeNpcForRender.name} portrait pose`}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-control)] px-1.5 py-1 text-[10px] font-bold tabular-nums text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-cell-hover)]"
+                  >
+                    <Images className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>
+                      {activePoseIndex + 1}/{availableWorkingPoses.length}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onInspectNpc(activeNpcForRender.id)}

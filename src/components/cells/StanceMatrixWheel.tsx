@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface WheelOptionItem<T extends string> {
   id: T;
@@ -17,9 +17,12 @@ interface StanceMatrixWheelProps<T extends string> {
 
 const CENTER = 120;
 const INNER_RADIUS = 23;
+const HUB_HIT_RADIUS = 27;
 const OUTER_RADIUS = 112;
 const LABEL_RADIUS = 69;
 const DRAG_THRESHOLD_DEG = 4;
+const BURST_DURATION_MS = 600;
+const SHIMMER_RAY_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = (angleDeg * Math.PI) / 180;
@@ -52,10 +55,19 @@ function normalizeAngleDelta(delta: number): number {
   return d;
 }
 
+function getTopSliceIndex(rotationDeg: number, sliceCount: number): number {
+  if (sliceCount <= 0) return 0;
+  const sliceSweep = 360 / sliceCount;
+  const shifted = (((-rotationDeg + sliceSweep / 2) % 360) + 360) % 360;
+  return Math.floor(shifted / sliceSweep) % sliceCount;
+}
+
 /**
  * Interactive 7-slice circular pie wheel for the V6 Dynamic Stance Matrix
  * (Cell 15: Stances / Cell 17: Intents).
- * Supports single-slice selection on click and smooth click-and-drag spinning.
+ * Supports single-slice selection on click, click-and-drag inertial spinning,
+ * and clicking the center hub for a rapid, randomized roulette spin with
+ * slice tick flashes and a landing shimmer burst (selection untouched).
  */
 export function StanceMatrixWheel<T extends string>({
   cellId,
@@ -67,7 +79,21 @@ export function StanceMatrixWheel<T extends string>({
 }: StanceMatrixWheelProps<T>) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [rotationDeg, setRotationDeg] = useState(0);
+  const rotationRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [isHubSpinning, setIsHubSpinning] = useState(false);
+  const [tickSliceIndex, setTickSliceIndex] = useState<number | null>(null);
+  const [trailSliceIndex, setTrailSliceIndex] = useState<number | null>(null);
+  const [tickPulseKey, setTickPulseKey] = useState(0);
+  const [burstState, setBurstState] = useState<{
+    active: boolean;
+    burstKey: number;
+    landedSliceIndex: number | null;
+  }>({
+    active: false,
+    burstKey: 0,
+    landedSliceIndex: null,
+  });
 
   const dragStateRef = useRef<{
     active: boolean;
@@ -88,15 +114,146 @@ export function StanceMatrixWheel<T extends string>({
   });
 
   const momentumRafRef = useRef<number | null>(null);
+  const hubSpinRafRef = useRef<number | null>(null);
+  const burstTimeoutRef = useRef<number | null>(null);
+  const lastDirectionRef = useRef<1 | -1>(1);
 
-  const stopMomentum = () => {
+  const setRotationBoth = useCallback((next: number | ((prev: number) => number)) => {
+    setRotationDeg((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      rotationRef.current = resolved;
+      return resolved;
+    });
+  }, []);
+
+  const stopMomentum = useCallback(() => {
     if (momentumRafRef.current !== null) {
       cancelAnimationFrame(momentumRafRef.current);
       momentumRafRef.current = null;
     }
-  };
+  }, []);
 
-  useEffect(() => stopMomentum, []);
+  const stopHubSpin = useCallback(() => {
+    if (hubSpinRafRef.current !== null) {
+      cancelAnimationFrame(hubSpinRafRef.current);
+      hubSpinRafRef.current = null;
+    }
+    setIsHubSpinning(false);
+    setTickSliceIndex(null);
+    setTrailSliceIndex(null);
+  }, []);
+
+  const clearBurstTimer = useCallback(() => {
+    if (burstTimeoutRef.current !== null) {
+      window.clearTimeout(burstTimeoutRef.current);
+      burstTimeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopMomentum();
+      stopHubSpin();
+      clearBurstTimer();
+    };
+  }, [stopMomentum, stopHubSpin, clearBurstTimer]);
+
+  const triggerLandingBurst = useCallback(
+    (landedIndex: number) => {
+      clearBurstTimer();
+      setBurstState((prev) => ({
+        active: true,
+        burstKey: prev.burstKey + 1,
+        landedSliceIndex: landedIndex,
+      }));
+      burstTimeoutRef.current = window.setTimeout(() => {
+        setBurstState((prev) => ({
+          ...prev,
+          active: false,
+          landedSliceIndex: null,
+        }));
+        burstTimeoutRef.current = null;
+      }, BURST_DURATION_MS);
+    },
+    [clearBurstTimer]
+  );
+
+  const triggerHubSpin = useCallback(() => {
+    stopMomentum();
+    stopHubSpin();
+    clearBurstTimer();
+    setBurstState((prev) => ({
+      ...prev,
+      active: false,
+      landedSliceIndex: null,
+    }));
+
+    const sliceCount = options.length;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Randomized direction (slight bias toward alternating feel, still genuinely random)
+    const direction: 1 | -1 =
+      Math.random() < 0.65 ? (lastDirectionRef.current === 1 ? -1 : 1) : lastDirectionRef.current;
+    lastDirectionRef.current = direction;
+
+    // Human-readable roulette velocity (~18-24°/frame peak so the eye clearly tracks every slice):
+    // 1.8 to 3.2 full turns over 1.95s to 2.65s (gentler 1.1 turns for reduced-motion preference)
+    const fullTurns = prefersReducedMotion
+      ? 1.0 + Math.random() * 0.4
+      : 1.8 + Math.random() * 1.4;
+    const extraOffset = Math.random() * 360;
+    const totalDelta = direction * (fullTurns * 360 + extraOffset);
+    const durationMs = prefersReducedMotion ? 1350 : 1950 + Math.random() * 700;
+
+    const startAngle = rotationRef.current;
+    const startTime = performance.now();
+    let lastSliceIdx = getTopSliceIndex(startAngle, sliceCount);
+
+    setIsHubSpinning(true);
+    setTickSliceIndex(lastSliceIdx);
+    setTrailSliceIndex(null);
+    setTickPulseKey((prev) => prev + 1);
+
+    const animate = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Smooth cubic ease-out: brisk launch into a dramatic, clearly trackable roulette deceleration
+      const eased = 1 - Math.pow(1 - t, 3);
+      const currentAngle = startAngle + totalDelta * eased;
+
+      setRotationBoth(currentAngle);
+
+      const currentSliceIdx = getTopSliceIndex(currentAngle, sliceCount);
+      if (currentSliceIdx !== lastSliceIdx) {
+        const prevIdx = lastSliceIdx;
+        lastSliceIdx = currentSliceIdx;
+        setTrailSliceIndex(prevIdx);
+        setTickSliceIndex(currentSliceIdx);
+        setTickPulseKey((prev) => prev + 1);
+      }
+
+      if (t < 1) {
+        hubSpinRafRef.current = requestAnimationFrame(animate);
+      } else {
+        hubSpinRafRef.current = null;
+        setIsHubSpinning(false);
+        setTickSliceIndex(null);
+        setTrailSliceIndex(null);
+        triggerLandingBurst(currentSliceIdx);
+      }
+    };
+
+    hubSpinRafRef.current = requestAnimationFrame(animate);
+  }, [
+    clearBurstTimer,
+    options.length,
+    setRotationBoth,
+    stopHubSpin,
+    stopMomentum,
+    triggerLandingBurst,
+  ]);
 
   const getPointerAngleDeg = (clientX: number, clientY: number): number => {
     const svg = svgRef.current;
@@ -110,6 +267,7 @@ export function StanceMatrixWheel<T extends string>({
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     stopMomentum();
+    stopHubSpin();
     const angle = getPointerAngleDeg(e.clientX, e.clientY);
     dragStateRef.current = {
       active: true,
@@ -148,7 +306,7 @@ export function StanceMatrixWheel<T extends string>({
     }
 
     if (state.didDrag) {
-      setRotationDeg((prev) => prev + delta);
+      setRotationBoth((prev) => prev + delta);
     }
   };
 
@@ -184,7 +342,7 @@ export function StanceMatrixWheel<T extends string>({
             momentumRafRef.current = null;
             return;
           }
-          setRotationDeg((prev) => prev + vel);
+          setRotationBoth((prev) => prev + vel);
           momentumRafRef.current = requestAnimationFrame(step);
         };
         momentumRafRef.current = requestAnimationFrame(step);
@@ -233,7 +391,7 @@ export function StanceMatrixWheel<T extends string>({
           ref={svgRef}
           viewBox="0 0 240 240"
           role="radiogroup"
-          aria-label={`${title} — click a slice to select or drag to spin`}
+          aria-label={`${title} — click a slice to select, drag to spin, or press the center hub to spin`}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishDrag}
@@ -255,6 +413,10 @@ export function StanceMatrixWheel<T extends string>({
               normalizedMid > 90 && normalizedMid < 270 ? midDeg + 180 : midDeg;
 
             const isSelected = selectedId === opt.id;
+            const isTickHighlighted = isHubSpinning && tickSliceIndex === index && !isSelected;
+            const isTrailHighlighted = isHubSpinning && trailSliceIndex === index && !isSelected;
+            const isLandedGlow =
+              burstState.active && burstState.landedSliceIndex === index && !isSelected;
 
             return (
               <g
@@ -281,7 +443,15 @@ export function StanceMatrixWheel<T extends string>({
                 <path
                   d={pathD}
                   className={`stance-wheel-slice ${
-                    isSelected ? 'stance-wheel-slice-selected' : ''
+                    isSelected
+                      ? 'stance-wheel-slice-selected'
+                      : isTickHighlighted
+                        ? 'stance-wheel-slice-tick'
+                        : isTrailHighlighted
+                          ? 'stance-wheel-slice-trail'
+                          : isLandedGlow
+                            ? 'stance-wheel-slice-landed'
+                            : ''
                   }`}
                 />
                 <text
@@ -299,27 +469,103 @@ export function StanceMatrixWheel<T extends string>({
             );
           })}
 
-          {/* Inner Hub Ring */}
-          <circle
-            cx={CENTER}
-            cy={CENTER}
-            r={INNER_RADIUS}
-            fill="var(--surface-control)"
-            stroke="var(--border-cell)"
-            strokeWidth="1.5"
-            className="pointer-events-none"
-          />
-          <text
-            x={CENTER}
-            y={CENTER}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="var(--ink-primary)"
-            className="pointer-events-none select-none font-extrabold tracking-wider opacity-85"
-            style={{ fontSize: '7.5px' }}
+          {/* Landing Shimmer Burst Layer (Outer Glow Ring + Inner Halo + Radial Spark Ticks) */}
+          {burstState.active && (
+            <g key={burstState.burstKey} className="pointer-events-none" aria-hidden="true">
+              <circle
+                cx={CENTER}
+                cy={CENTER}
+                r={OUTER_RADIUS + 2}
+                className="stance-wheel-shimmer-ring"
+              />
+              <circle
+                cx={CENTER}
+                cy={CENTER}
+                r={INNER_RADIUS + 4}
+                className="stance-wheel-shimmer-ring-inner"
+              />
+              <g className="stance-wheel-shimmer-rays">
+                {SHIMMER_RAY_ANGLES.map((angle) => {
+                  const innerPt = polarToCartesian(CENTER, CENTER, OUTER_RADIUS - 3, angle);
+                  const outerPt = polarToCartesian(CENTER, CENTER, OUTER_RADIUS + 7, angle);
+                  return (
+                    <line
+                      key={angle}
+                      x1={innerPt.x.toFixed(2)}
+                      y1={innerPt.y.toFixed(2)}
+                      x2={outerPt.x.toFixed(2)}
+                      y2={outerPt.y.toFixed(2)}
+                    />
+                  );
+                })}
+              </g>
+            </g>
+          )}
+
+          {/* Top 12 o'clock Roulette Pointer Notch (kicks on each wedge crossing) */}
+          <g className="pointer-events-none" aria-hidden="true">
+            <polygon
+              key={tickPulseKey}
+              points={`${CENTER - 6.5},1 ${CENTER + 6.5},1 ${CENTER},14`}
+              className={`stance-wheel-pointer ${
+                isHubSpinning ? 'stance-wheel-pointer-kick' : ''
+              }`}
+            />
+          </g>
+
+          {/* Interactive Center Hub Spin Button */}
+          <g
+            role="button"
+            tabIndex={0}
+            aria-label={`Spin ${title} wheel`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerHubSpin();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                triggerHubSpin();
+              }
+            }}
+            className={`stance-wheel-hub ${
+              isHubSpinning ? 'stance-wheel-hub-spinning' : ''
+            }`}
           >
-            {hubLabel}
-          </text>
+            <title>{`Spin ${title} wheel (keeps current selection)`}</title>
+            {/* Expanded hit area for guaranteed pointer & touch capture */}
+            <circle
+              cx={CENTER}
+              cy={CENTER}
+              r={HUB_HIT_RADIUS}
+              fill="transparent"
+              pointerEvents="all"
+            />
+            {isHubSpinning && (
+              <circle
+                cx={CENTER}
+                cy={CENTER}
+                r={INNER_RADIUS + 3.5}
+                className="stance-wheel-hub-halo pointer-events-none"
+              />
+            )}
+            <circle cx={CENTER} cy={CENTER} r={INNER_RADIUS} className="stance-wheel-hub-circle" />
+            <text
+              x={CENTER}
+              y={CENTER}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill="var(--ink-primary)"
+              className="pointer-events-none select-none font-extrabold tracking-wider opacity-90"
+              style={{ fontSize: '7.5px' }}
+            >
+              {hubLabel}
+            </text>
+          </g>
         </svg>
       </div>
     </section>
